@@ -1567,10 +1567,12 @@ type ProxyTimeouts struct {
 // Health checks use ProxyConfig.HealthCheck.Path for both slots.
 // The deploy API uses Token for auth and manages drain/down/up transitions.
 type DeployConfig struct {
-	NextBackend string `json:"next_backend"`          // Slot B address host:port (Slot A = ProxyConfig.Backend)
-	Token       string `json:"token"`                 // Per-service deploy token
-	ActiveSlot  string `json:"active_slot,omitempty"` // "a" or "b" — which slot is currently serving (default "a")
-	Balance     string `json:"balance,omitempty"`     // "first" (first listed server that is up serves; next is listed first) or "roundrobin" (even). Default "first".
+	NextBackend    string `json:"next_backend"`            // Slot B address host:port (Slot A = ProxyConfig.Backend)
+	Token          string `json:"token"`                   // Per-service deploy token
+	ActiveSlot     string `json:"active_slot,omitempty"`   // "a" or "b" — which slot is currently serving (default "a")
+	Balance        string `json:"balance,omitempty"`       // "first" (first listed server that is up serves; next is listed first) or "roundrobin" (even). Default "first".
+	VersionNext    string `json:"version_next,omitempty"`  // Version string recorded for the next slot
+	VersionCurrent string `json:"version_current,omitempty"` // Version string recorded for the current slot
 }
 
 // HealthCheck configures HAProxy health checks for a backend

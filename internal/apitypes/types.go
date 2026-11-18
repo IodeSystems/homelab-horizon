@@ -1757,6 +1757,7 @@ type DeploySlotStatus struct {
 	Slot    string `json:"slot"`
 	Backend string `json:"backend"`
 	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
 }
 
 type DeployStatus struct {

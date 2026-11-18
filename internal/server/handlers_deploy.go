@@ -104,6 +104,9 @@ func (s *Server) handleDeployAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		s.handleDeployMaintPage(w, r, idx, parts[1])
 
+	case "version":
+		s.handleDeployVersion(w, r, idx)
+
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 	}
@@ -146,11 +149,13 @@ func (s *Server) handleDeployStatus(w http.ResponseWriter, svc *config.Service, 
 			Slot:    currentSlot,
 			Backend: resolved.CurrentServer(backend),
 			State:   "unknown",
+			Version: deploy.VersionCurrent,
 		},
 		Next: apitypes.DeploySlotStatus{
 			Slot:    nextSlot,
 			Backend: resolved.InactiveServer(backend),
 			State:   "unknown",
+			Version: deploy.VersionNext,
 		},
 	}
 	if svc.Proxy.MaintenancePage != "" {
@@ -242,5 +247,67 @@ func (s *Server) handleDeployMaintPage(w http.ResponseWriter, r *http.Request, s
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "maintenance_page_md5": fmt.Sprintf("%x", sum)})
 	} else {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}
+}
+
+func (s *Server) handleDeployVersion(w http.ResponseWriter, r *http.Request, svcIdx int) {
+	deploy := s.cfg().Services[svcIdx].Proxy.Deploy
+
+	switch r.Method {
+	case http.MethodGet:
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"next":    deploy.VersionNext,
+			"current": deploy.VersionCurrent,
+		})
+
+	case http.MethodPost:
+		var req struct {
+			Slot    string `json:"slot"`
+			Version string `json:"version"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "body must be JSON {\"slot\":\"...\",\"version\":\"...\"}", http.StatusBadRequest)
+			return
+		}
+		if req.Slot != "next" && req.Slot != "current" {
+			http.Error(w, "slot must be \"next\" or \"current\"", http.StatusBadRequest)
+			return
+		}
+		if req.Version == "" {
+			http.Error(w, "version must be non-empty", http.StatusBadRequest)
+			return
+		}
+		if len(req.Version) > 128 {
+			http.Error(w, "version must be at most 128 characters", http.StatusBadRequest)
+			return
+		}
+		for _, c := range req.Version {
+			if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+				http.Error(w, "version must not contain whitespace", http.StatusBadRequest)
+				return
+			}
+		}
+
+		if err := s.updateConfig(func(cfg *config.Config) {
+			d := cfg.Services[svcIdx].Proxy.Deploy
+			if req.Slot == "next" {
+				d.VersionNext = req.Version
+			} else {
+				d.VersionCurrent = req.Version
+			}
+		}); err != nil {
+			http.Error(w, "failed to save config: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"slot":    req.Slot,
+			"version": req.Version,
+		})
+
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }

@@ -28,6 +28,7 @@ type DeploySlotStatus struct {
 	Slot    string `json:"slot"`
 	Backend string `json:"backend"`
 	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
 }
 
 // DeployStatus is the whole answer to GET /api/deploy/status.
