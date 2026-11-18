@@ -59,6 +59,10 @@ COMMANDS
     site push <dir> [--validate]   Upload <dir> as a new release (atomic swap)
     site rollback                  Revert to the previous release
     site releases                  List retained releases
+
+  Version:
+    version record <slot> <ver>    Record the deployed version for a slot (next|current)
+    version get                    Show the recorded version for each slot
     Note: each push replaces the WHOLE site (fresh release, atomic swap).
           Files removed locally are gone after the next push — there is no
           incremental/merge mode, so no --purge flag is needed.
@@ -219,7 +223,8 @@ print()
 # HAProxy's order: next is listed first and serves whenever it is up.
 for role in ('next', 'current'):
     s = d[role]
-    print(f\"  {role:8s}  slot={s.get('slot','?')}  backend={s['backend']}  state={s['state']}\")
+    v = s.get('version', '')
+    print(f\"  {role:8s}  slot={s.get('slot','?')}  backend={s['backend']}  state={s['state']}  version={v if v else '-'}\")
 "
   else
     echo "$raw"
@@ -600,6 +605,52 @@ print(f'Maintenance page set. MD5: {md5}')
     esac
     ;;
 
+  version)
+    SUBCMD="${1:?Missing version subcommand (record|get)}"
+    shift
+
+    case "$SUBCMD" in
+      record)
+        SLOT="${1:?Usage: hz-client version record <next|current> <version>}"
+        shift
+        [ $# -eq 1 ] || { echo "Usage: hz-client version record <next|current> <version>" >&2; exit 1; }
+        VER="$1"
+        case "$SLOT" in
+          next|current) ;;
+          *) echo "slot must be next or current" >&2; exit 1 ;;
+        esac
+        [ -n "$VER" ] || { echo "version must be non-empty" >&2; exit 1; }
+        case "$VER" in
+          *[[:space:]]*) echo "version must not contain whitespace" >&2; exit 1 ;;
+        esac
+        [ "${#VER}" -le 128 ] || { echo "version must be at most 128 characters" >&2; exit 1; }
+        PAYLOAD=$(python3 -c "import json,sys; print(json.dumps({'slot': sys.argv[1], 'version': sys.argv[2]}))" "$SLOT" "$VER")
+        resp=$(hz_curl -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$DEPLOY_API/version") \
+          || { echo "FAILED: version record" >&2; exit 1; }
+        printf 'recorded %s %s\n' "$SLOT" "$VER"
+        ;;
+
+      get)
+        raw=$(hz_curl --retry 2 --retry-connrefused "$DEPLOY_API/version") \
+          || { echo "FAILED: version get" >&2; exit 1; }
+        echo "$raw" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+n = d.get('next', '')
+c = d.get('current', '')
+print(f\"next {n if n else '-'}\")
+print(f\"current {c if c else '-'}\")
+"
+        ;;
+
+      *)
+        echo "Unknown version subcommand: $SUBCMD" >&2
+        echo "Subcommands: record <next|current> <version> | get" >&2
+        exit 1
+        ;;
+    esac
+    ;;
+
   *)
     echo "Unknown command: $CMD"
     echo ""
@@ -607,6 +658,7 @@ print(f'Maintenance page set. MD5: {md5}')
     echo "Bans:    ban <ip> | unban <ip> | bans"
     echo "Maint:   maint-page set <file> | maint-page clear"
     echo "Site:    site push <dir> [--validate] | site rollback | site releases"
+    echo "Version: version record <slot> <version> | version get"
     echo ""
     echo "Run 'hz-client --help' for full usage."
     exit 1

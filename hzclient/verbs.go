@@ -207,3 +207,54 @@ func (c *Client) SiteReleases(ctx context.Context) ([]SiteRelease, error) {
 	}
 	return out, nil
 }
+
+// RecordVersion records the deployed version for a slot, so the deployment's
+// code is visible in hz's status alongside the slot's state.
+//
+// Validation mirrors the server: slot must be SlotCurrent or SlotNext, and
+// version must be non-empty, free of whitespace, and at most 128 bytes. A
+// client-side refusal saves a request and reads as a programming error rather
+// than a server sentence.
+func (c *Client) RecordVersion(ctx context.Context, slot SlotName, version string) error {
+	switch slot {
+	case SlotCurrent, SlotNext:
+	default:
+		return fmt.Errorf("hzclient: %q is not a slot; want %s or %s", slot, SlotCurrent, SlotNext)
+	}
+	if version == "" {
+		return errors.New("hzclient: version must be non-empty")
+	}
+	if len(version) > 128 {
+		return fmt.Errorf("hzclient: version is %d bytes; hz accepts at most 128", len(version))
+	}
+	for _, r := range version {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			return fmt.Errorf("hzclient: version %q must not contain whitespace", version)
+		}
+	}
+	body := struct {
+		Slot    string `json:"slot"`
+		Version string `json:"version"`
+	}{Slot: string(slot), Version: version}
+	var out struct {
+		Slot    string `json:"slot"`
+		Version string `json:"version"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/deploy/version", body, &out); err != nil {
+		return err
+	}
+	return nil
+}
+
+// GetVersions returns the recorded versions for both slots. An empty string
+// means that slot has never had a version recorded; it is not an error.
+func (c *Client) GetVersions(ctx context.Context) (next, current string, err error) {
+	var out struct {
+		Next    string `json:"next"`
+		Current string `json:"current"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/api/deploy/version", nil, &out); err != nil {
+		return "", "", err
+	}
+	return out.Next, out.Current, nil
+}
