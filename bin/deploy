@@ -28,6 +28,10 @@ set -euo pipefail
 
 CONFIG_FILE=".hz.json"
 REMOTE_PATH="/usr/local/bin/homelab-horizon"
+# Uploads are staged in a directory only the deploying user can enter, never
+# in /tmp: anyone on the box could create /tmp/<name> first and keep write
+# access to what then becomes root's binary. Relative: under the remote home.
+REMOTE_STAGE=".hz-deploy"
 # The UI is served from disk rather than embedded (WEB-5), so a deploy ships two
 # things. Kept in one variable because both halves must land together: a binary
 # without its UI answers the API and shows an explanatory page where the login
@@ -191,20 +195,21 @@ done
 upload_child_bins() {
   local host="$1" p
   echo "Uploading child server binaries to $host:$REMOTE_CHILD_BIN_DIR ..."
+  ssh "$host" "install -d -m 0700 $REMOTE_STAGE"
   for p in $CHILD_PLATFORMS; do
     [ -f "dist/homelab-horizon-$p" ] && [ -f "dist/homelab-horizon-$p.json" ] \
       || err "dist/homelab-horizon-$p or its manifest is missing — run: make child-bins"
-    scp -q "dist/homelab-horizon-$p" "$host:/tmp/hz-child-$p.new"
-    scp -q "dist/homelab-horizon-$p.json" "$host:/tmp/hz-child-$p.json.new"
+    scp -q "dist/homelab-horizon-$p" "$host:$REMOTE_STAGE/hz-child-$p.new"
+    scp -q "dist/homelab-horizon-$p.json" "$host:$REMOTE_STAGE/hz-child-$p.json.new"
   done
   # Binary first, manifest second: in between the parent's sha256 check reads
   # the platform as missing, never as a binary it would hand out.
   ssh "$host" "set -e
     sudo install -d -m 0755 $REMOTE_CHILD_BIN_DIR
     for p in $CHILD_PLATFORMS; do
-      sudo install -m 0644 /tmp/hz-child-\$p.new $REMOTE_CHILD_BIN_DIR/homelab-horizon-\$p
-      sudo install -m 0644 /tmp/hz-child-\$p.json.new $REMOTE_CHILD_BIN_DIR/\$p.json
-      rm -f /tmp/hz-child-\$p.new /tmp/hz-child-\$p.json.new
+      sudo install -o root -g root -m 0644 $REMOTE_STAGE/hz-child-\$p.new $REMOTE_CHILD_BIN_DIR/homelab-horizon-\$p
+      sudo install -o root -g root -m 0644 $REMOTE_STAGE/hz-child-\$p.json.new $REMOTE_CHILD_BIN_DIR/\$p.json
+      rm -f $REMOTE_STAGE/hz-child-\$p.new $REMOTE_STAGE/hz-child-\$p.json.new
     done
     echo '  stored:' \$(ls $REMOTE_CHILD_BIN_DIR)"
 }
@@ -220,8 +225,9 @@ deploy_one() {
   # One artifact. The binary carries the admin UI (SERVER_TAGS includes
   # uiembed), so there is no second thing to copy and no window where the
   # binary and the frontend disagree about which version they are.
+  ssh "$host" "install -d -m 0700 $REMOTE_STAGE"
   if [ -z "$version" ]; then
-    scp "dist/homelab-horizon-$arch" "$host:/tmp/homelab-horizon.new"
+    scp "dist/homelab-horizon-$arch" "$host:$REMOTE_STAGE/homelab-horizon.new"
   else
     local url="https://github.com/$REPO/releases/download/$version/homelab-horizon-$arch.tar.gz"
     echo "Fetching $url on $host..."
@@ -230,18 +236,20 @@ deploy_one() {
     # Archives from v0.1.0 on hold just the binary; older ones also contain
     # public/, which is ignored — the binary that comes with it embeds its own.
     ssh "$host" "set -e
-      rm -rf /tmp/hz-release && mkdir -p /tmp/hz-release
-      cd /tmp/hz-release
+      rm -rf $REMOTE_STAGE/release && mkdir -m 0700 $REMOTE_STAGE/release
+      cd $REMOTE_STAGE/release
       curl -fSL -o homelab-horizon-$arch.tar.gz '$url'
       tar -xzf homelab-horizon-$arch.tar.gz
-      mv homelab-horizon-$arch /tmp/homelab-horizon.new
-      cd /tmp && rm -rf /tmp/hz-release
+      mv homelab-horizon-$arch ../homelab-horizon.new
+      cd .. && rm -rf release
     "
   fi
 
   ssh "$host" -t "
-    sudo mv /tmp/homelab-horizon.new $REMOTE_PATH
-    sudo chmod +x $REMOTE_PATH
+    # root's, 0755: hz runs it as root, so whoever may write it is root. (A
+    # plain mv kept the deploying user's ownership and its group-write bit.)
+    sudo install -o root -g root -m 0755 $REMOTE_STAGE/homelab-horizon.new $REMOTE_PATH
+    rm -f $REMOTE_STAGE/homelab-horizon.new
 
     echo 'Installing systemd service using binary...'
     sudo mkdir -p /etc/homelab-horizon
