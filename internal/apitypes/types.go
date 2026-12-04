@@ -1915,6 +1915,13 @@ type BanRequest struct {
 	Project string `json:"project,omitempty"`
 }
 
+// TokenRollResponse is POST /api/token/roll's answer: the service's new
+// token. The one the request carried no longer works.
+type TokenRollResponse struct {
+	Service string `json:"service"`
+	Token   string `json:"token"`
+}
+
 type UnbanRequest struct {
 	IP string `json:"ip"`
 }

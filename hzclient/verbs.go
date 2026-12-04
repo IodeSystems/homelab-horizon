@@ -198,6 +198,18 @@ func (c *Client) SiteRollback(ctx context.Context) (*SiteRollbackResponse, error
 	return &out, nil
 }
 
+// TokenRoll replaces the client's token with a new one; the old one stops
+// working at once. The client goes on with the new token. Keep the returned
+// token: it is the only copy.
+func (c *Client) TokenRoll(ctx context.Context) (*TokenRollResponse, error) {
+	var out TokenRollResponse
+	if err := c.do(ctx, http.MethodPost, "/api/token/roll", nil, &out); err != nil {
+		return nil, err
+	}
+	c.token = out.Token
+	return &out, nil
+}
+
 // SiteReleases lists the retained releases, newest first, with the live one
 // marked Current.
 func (c *Client) SiteReleases(ctx context.Context) ([]SiteRelease, error) {

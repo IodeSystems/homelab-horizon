@@ -38,6 +38,7 @@ func TestHZClientShapesMatchAPITypes(t *testing.T) {
 	assertSameShape(t, "ban entry", hzclient.BanEntry{}, apitypes.BanEntry{})
 	assertSameShape(t, "ban list", hzclient.BanListResponse{}, apitypes.BanListResponse{})
 	assertSameShape(t, "ok", hzclient.OKResponse{}, apitypes.OKResponse{})
+	assertSameShape(t, "token roll", hzclient.TokenRollResponse{}, apitypes.TokenRollResponse{})
 
 	// The site release list is not an apitypes shape: the handler writes
 	// sitedeploy's own type straight out.

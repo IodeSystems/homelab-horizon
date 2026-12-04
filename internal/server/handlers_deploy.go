@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/md5"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,15 +16,22 @@ import (
 // findServiceByToken returns the service index matching either the service token
 // or the legacy deploy token.
 func (s *Server) findServiceByToken(token string) int {
-	for i, svc := range s.cfg().Services {
-		if svc.Token == token {
-			return i
-		}
-		if svc.Proxy != nil && svc.Proxy.Deploy != nil && svc.Proxy.Deploy.Token == token {
+	cfg := s.cfg()
+	for i := range cfg.Services {
+		if serviceHasToken(&cfg.Services[i], token) {
 			return i
 		}
 	}
 	return -1
+}
+
+// serviceHasToken: token is svc's service token or its legacy deploy token.
+// Constant-time, and an empty token (a service without one) matches nothing.
+func serviceHasToken(svc *config.Service, token string) bool {
+	eq := func(have string) bool {
+		return have != "" && subtle.ConstantTimeCompare([]byte(have), []byte(token)) == 1
+	}
+	return eq(svc.Token) || (svc.Proxy != nil && svc.Proxy.Deploy != nil && eq(svc.Proxy.Deploy.Token))
 }
 
 // extractBearerToken gets the deploy token from the Authorization: Bearer header.

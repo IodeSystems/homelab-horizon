@@ -146,6 +146,12 @@ type SiteRelease struct {
 // map[string]string{"rolledBackTo": rel} in internal/server/handlers_site.go —
 // so the drift test pins it by driving the real handler and decoding the real
 // body through this type.
+// TokenRollResponse mirrors apitypes.TokenRollResponse.
+type TokenRollResponse struct {
+	Service string `json:"service"`
+	Token   string `json:"token"`
+}
+
 type SiteRollbackResponse struct {
 	RolledBackTo string `json:"rolledBackTo"`
 }

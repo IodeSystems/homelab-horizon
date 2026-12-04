@@ -59,6 +59,12 @@ COMMANDS
     site push <dir> [--validate]   Upload <dir> as a new release (atomic swap)
     site rollback                  Revert to the previous release
     site releases                  List retained releases
+
+  Token:
+    token roll [--env FILE]  Replace this token with a new one; the old one stops
+                             working at once. With --env, the new token is written
+                             to FILE as HZ_TOKEN=... (other lines kept, mode 600);
+                             without, it is printed once on stdout.
     Note: each push replaces the WHOLE site (fresh release, atomic swap).
           Files removed locally are gone after the next push — there is no
           incremental/merge mode, so no --purge flag is needed.
@@ -600,6 +606,69 @@ print(f'Maintenance page set. MD5: {md5}')
     esac
     ;;
 
+  token)
+    SUBCMD="${1:?Missing token subcommand (roll)}"
+    shift
+    case "$SUBCMD" in
+      roll)
+        ENVFILE=""
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --env) ENVFILE="${2:?--env needs a file}"; shift 2 ;;
+            *) echo "Unknown token roll option: $1" >&2; exit 1 ;;
+          esac
+        done
+        if [ -n "$ENVFILE" ] && [ ! -w "$ENVFILE" ] && [ ! -w "$(dirname "$ENVFILE")" ]; then
+          die "token roll: cannot write $ENVFILE (nothing was rolled)"
+        fi
+        resp=$(hz_curl -X POST "$HZ_URL/api/token/roll") || { echo "FAILED: token roll (the token is unchanged)" >&2; exit 1; }
+        NEW=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') \
+          || die "token roll: hz answered without a token: $resp"
+        SVC=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("service",""))')
+        if [ -n "$ENVFILE" ]; then
+          if python3 - "$ENVFILE" "$NEW" <<'PY'
+import os, sys
+path, tok = sys.argv[1], sys.argv[2]
+lines = open(path).read().splitlines() if os.path.exists(path) else []
+out, done = [], False
+for line in lines:
+    key = line.strip()
+    if key.startswith("export "):
+        key = key[len("export "):]
+    if key.split("=", 1)[0].strip() == "HZ_TOKEN":
+        if not done:
+            out.append("HZ_TOKEN=" + tok)
+        done = True
+        continue
+    out.append(line)
+if not done:
+    out.append("HZ_TOKEN=" + tok)
+tmp = path + ".hz-roll"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, ("\n".join(out) + "\n").encode())
+os.close(fd)
+os.replace(tmp, path)
+PY
+          then
+            echo "Rolled the $SVC token: the new one is in $ENVFILE (HZ_TOKEN); the old one no longer works." >&2
+          else
+            echo "Rolled the $SVC token, but writing $ENVFILE failed. The new token (keep it: the old one no longer works):" >&2
+            printf '%s\n' "$NEW"
+            exit 1
+          fi
+        else
+          echo "Rolled the $SVC token; the old one no longer works. The new token, shown once:" >&2
+          printf '%s\n' "$NEW"
+        fi
+        ;;
+      *)
+        echo "Unknown token subcommand: $SUBCMD"
+        echo "Subcommands: roll [--env FILE]"
+        exit 1
+        ;;
+    esac
+    ;;
+
   *)
     echo "Unknown command: $CMD"
     echo ""
@@ -607,6 +676,7 @@ print(f'Maintenance page set. MD5: {md5}')
     echo "Bans:    ban <ip> | unban <ip> | bans"
     echo "Maint:   maint-page set <file> | maint-page clear"
     echo "Site:    site push <dir> [--validate] | site rollback | site releases"
+    echo "Token:   token roll [--env FILE]"
     echo ""
     echo "Run 'hz-client --help' for full usage."
     exit 1

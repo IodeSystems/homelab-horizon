@@ -67,6 +67,7 @@ homelab-horizon/
 | Vantage installer | `internal/server/hz_probe_install_script.go` | curl\|bash at `/admin/hz-probe/install`; binaries at `/admin/hz-probe/bin/<os>-<arch>` from `hzbin` (`-tags hzembed`). Mirrors the hz CLI installer beside it |
 | Push ingest | `internal/server/handlers_probe_report.go` | `POST /api/v1/probe/report`, public vhost. Auto-registers on a valid grant; `monitor.AcceptPushedResults` folds the batch and returns the count the agent uses as its watermark |
 | Install auth | `internal/server/install_grants.go` | Both installers are kiosk-vhost-only; the binaries need a grant (a minted vantage token or the admin token). `installBaseURL` is what the UI must build commands from |
+| Service token API | `internal/server/handlers_deploy.go` (`findServiceByToken`, `serviceHasToken`: constant-time), `handlers_token_roll.go` | `/api/deploy/`, `/api/site/`, `/api/ban/`, `/api/token/roll` take a service's own bearer token. `POST /api/token/roll` (`hz-client token roll [--env FILE]`) lets the holder replace it: the old token and any legacy deploy token stop at once. `bin/hz-client` is served from `hz_client_script.go`: re-sync it by hand (a test fails otherwise) |
 | Test mocks | `internal/system/` | `DryRunFileSystem`, `DryRunCommandRunner` |
 | MCP tool | `internal/server/mcp.go` | stdio mode entered via `-no-mcp=false` (default on) |
 

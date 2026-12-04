@@ -1113,6 +1113,9 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	// Per-instance: site files are local to each box, like deploy slots.
 	s.handlePeerInstanceSubtree(mux, "/api/site/", s.handleSiteAPI)
 
+	// A service token replacing itself (per-service token auth, no CSRF).
+	s.handlePeerInstanceSubtree(mux, "/api/token/", s.handleTokenAPI)
+
 	// IP Ban API (deploy token auth, no CSRF). Per-instance until Phase 4
 	// LWW sync.
 	s.handlePeerInstanceSubtree(mux, "/api/ban/", s.handleBanAPI)
