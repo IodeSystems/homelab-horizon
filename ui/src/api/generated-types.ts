@@ -4130,6 +4130,14 @@ export interface BanRequest {
    */
   project?: string;
 }
+/**
+ * TokenRollResponse is POST /api/token/roll's answer: the service's new
+ * token. The one the request carried no longer works.
+ */
+export interface TokenRollResponse {
+  service: string;
+  token: string;
+}
 export interface UnbanRequest {
   ip: string;
 }
