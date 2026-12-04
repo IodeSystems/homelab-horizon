@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -849,11 +850,24 @@ func (s *Server) requireAdminPost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // mcpAuthMiddleware validates Bearer token auth for the MCP HTTP endpoint.
+//
+// The shared admin token is MCP's only credential, so the switch that turns
+// the token off turns MCP off with it. Before, it did not: with
+// AdminTokenDisabled set, the token was refused at login and in sessions
+// (isAdmin) but still drove update_service and sync here, which is not
+// "disabled" (and not 8.2.1, docs/design/estate.md). The compare is
+// constant-time, and an empty token never matches.
 func (s *Server) mcpAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg().AdminTokenDisabled {
+			http.Error(w, "MCP authenticates with the shared admin token, which is disabled", http.StatusForbidden)
+			return
+		}
 		auth := r.Header.Get("Authorization")
 		const prefix = "Bearer "
-		if !strings.HasPrefix(auth, prefix) || strings.TrimPrefix(auth, prefix) != s.adminToken {
+		tok := strings.TrimPrefix(auth, prefix)
+		if !strings.HasPrefix(auth, prefix) || tok == "" || s.adminToken == "" ||
+			subtle.ConstantTimeCompare([]byte(tok), []byte(s.adminToken)) != 1 {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}

@@ -237,7 +237,9 @@ What the structure genuinely buys:
 - **Prod stays light** — hz, the app, the infra it needs. Nothing else in the
   CDE.
 - **8.2.1 already holds**: admin token disabled, personal API tokens for
-  attribution. `hz token revoke` landed (`2b7b322`) so a credential can be taken
+  attribution. (Until 2026-12-03 the disabled token still opened `/mcp`,
+  `update_service` and `sync` included; `mcpAuthMiddleware` now honours the
+  switch, pinned by `admin_token_test.go TestMCPHonoursTheTokenSwitch`.) `hz token revoke` landed (`2b7b322`) so a credential can be taken
   back, which 8.2.x also wants.
 
 What still needs doing for the PCI claim to be real, none of which this
