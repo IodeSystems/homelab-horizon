@@ -1335,6 +1335,49 @@ type InviteRedeemResp struct {
 	UIURL string `json:"uiUrl,omitempty"`
 }
 
+// SelfRekeyStatusResp answers GET /api/v1/vpn/self/rekey: which VPN client the
+// request came through (by its tunnel address), and any re-key staged for it.
+// Name is "" when the request did not come through a VPN client.
+type SelfRekeyStatusResp struct {
+	Name    string `json:"name"`
+	Address string `json:"address,omitempty"`
+	// PublicKey is the client's current key: once it equals a key the device
+	// staged, the swap is done.
+	PublicKey string `json:"publicKey,omitempty"`
+	// Owner is the username that owns the client, "" when nobody does (then
+	// any account's authenticator code is accepted).
+	Owner   string            `json:"owner,omitempty"`
+	Pending *SelfRekeyPending `json:"pending,omitempty"`
+}
+
+// SelfRekeyPending is a staged key: it takes the client's place on its first
+// handshake, or is dropped at ExpiresAt and the current key stays.
+type SelfRekeyPending struct {
+	PublicKey string `json:"publicKey"`
+	By        string `json:"by"`
+	ExpiresAt string `json:"expiresAt"` // RFC 3339
+}
+
+// SelfRekeyReq stages a new key for the VPN client the request comes through.
+// Code is a current authenticator code of Username, who must own the client
+// (or any account, when nobody owns it): the tunnel alone is not enough, as
+// whoever stole the old key holds the tunnel too.
+type SelfRekeyReq struct {
+	PublicKey string `json:"publicKey"`
+	Username  string `json:"username"`
+	Code      string `json:"code"`
+}
+
+// SelfRekeyResp: Config is the client's config with InvitePrivateKeyPlaceholder
+// where the private key goes, for a device that made its key in the browser.
+type SelfRekeyResp struct {
+	OK      bool             `json:"ok"`
+	Name    string           `json:"name"`
+	Address string           `json:"address"`
+	Pending SelfRekeyPending `json:"pending"`
+	Config  string           `json:"config"`
+}
+
 // InvitePrivateKeyPlaceholder stands in the redeemed config's PrivateKey line.
 const InvitePrivateKeyPlaceholder = "<PRIVATE_KEY_FROM_THIS_DEVICE>"
 

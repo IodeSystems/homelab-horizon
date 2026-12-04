@@ -19,7 +19,7 @@ import SyncProvider from "../components/SyncProvider";
 // The VPN invite page (/invite/<token>) is public for the same reason: the
 // invitee is not on the VPN and has no account. Its two calls authenticate by
 // the invite token, on the kiosk vhost only.
-const PUBLIC_ROUTES = ["/mfa"];
+const PUBLIC_ROUTES = ["/mfa", "/rekey"];
 const PUBLIC_PREFIXES = ["/invite/"];
 
 export function isPublicRoute(pathname: string): boolean {

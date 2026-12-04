@@ -323,6 +323,10 @@ type Server struct {
 	peerApply    func()
 	configShares map[string]*configShare // token -> share
 
+	// selfRekey holds the keys VPN clients have staged for themselves
+	// (rekey_self.go).
+	selfRekey *selfRekeyState
+
 	// installGrants makes the client-binary downloads redeemable rather than
 	// anonymous: a token hz minted for an install command stays valid for an
 	// hour. See install_grants.go.
@@ -608,6 +612,7 @@ func NewWithConfig(cfg *config.Config, configPath string, dryRun bool, version s
 		ceremonies:     newCeremonyStore(),
 		pendingLogins:  newPendingLoginStore(),
 		pendingTOTP:    newPendingTOTPStore(),
+		selfRekey:      newSelfRekeyState(),
 		oidcFlows:      newOIDCFlowStore(),
 		oidcProviders:  &oidcProviderCache{},
 		subsystems:     newSubsystemReport(),
@@ -1344,6 +1349,8 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	s.handlePeerInstance(mux, "/api/v1/vpn/reload", s.handleAPIReloadWG)
 	mux.HandleFunc("/api/v1/vpn/peers/config", s.handleAPIGetPeerConfig)
 	mux.HandleFunc("/api/v1/vpn/peers/rekey", s.handleAPIRekeyPeer)
+	// A client re-keying itself, through its own tunnel (rekey_self.go).
+	mux.HandleFunc("/api/v1/vpn/self/rekey", s.handleAPISelfRekey)
 	mux.HandleFunc("/api/v1/vpn/config-shares", s.handleAPIListConfigShares)
 	mux.HandleFunc("/api/v1/vpn/config-shares/delete", s.handleAPIDeleteConfigShare)
 	mux.HandleFunc("/api/v1/vpn/invites", s.handleAPIListInvites)
@@ -2089,6 +2096,10 @@ func (s *Server) RunWithTokenCallback(onNewToken func(token string)) error {
 	// a rule that is missing. The ban path stopped running iptables in 2026-09
 	// — handlers_ban.go's header.
 	go s.startBanExpiry()
+
+	// Swap a VPN client's self-staged key in on its first handshake
+	// (rekey_self.go). Idle, with no wg call, while nothing is staged.
+	go s.runSelfRekeyLoop()
 
 	// Start Route53 background sync for dynamic IP records
 	s.startRoute53Sync()

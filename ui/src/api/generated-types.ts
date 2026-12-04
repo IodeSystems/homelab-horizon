@@ -3540,6 +3540,57 @@ export interface InviteRedeemResp {
   uiUrl?: string;
 }
 /**
+ * SelfRekeyStatusResp answers GET /api/v1/vpn/self/rekey: which VPN client the
+ * request came through (by its tunnel address), and any re-key staged for it.
+ * Name is "" when the request did not come through a VPN client.
+ */
+export interface SelfRekeyStatusResp {
+  name: string;
+  address?: string;
+  /**
+   * PublicKey is the client's current key: once it equals a key the device
+   * staged, the swap is done.
+   */
+  publicKey?: string;
+  /**
+   * Owner is the username that owns the client, "" when nobody does (then
+   * any account's authenticator code is accepted).
+   */
+  owner?: string;
+  pending?: SelfRekeyPending;
+}
+/**
+ * SelfRekeyPending is a staged key: it takes the client's place on its first
+ * handshake, or is dropped at ExpiresAt and the current key stays.
+ */
+export interface SelfRekeyPending {
+  publicKey: string;
+  by: string;
+  expiresAt: string; // RFC 3339
+}
+/**
+ * SelfRekeyReq stages a new key for the VPN client the request comes through.
+ * Code is a current authenticator code of Username, who must own the client
+ * (or any account, when nobody owns it): the tunnel alone is not enough, as
+ * whoever stole the old key holds the tunnel too.
+ */
+export interface SelfRekeyReq {
+  publicKey: string;
+  username: string;
+  code: string;
+}
+/**
+ * SelfRekeyResp: Config is the client's config with InvitePrivateKeyPlaceholder
+ * where the private key goes, for a device that made its key in the browser.
+ */
+export interface SelfRekeyResp {
+  ok: boolean;
+  name: string;
+  address: string;
+  pending: SelfRekeyPending;
+  config: string;
+}
+/**
  * InvitePrivateKeyPlaceholder stands in the redeemed config's PrivateKey line.
  */
 export const InvitePrivateKeyPlaceholder = "<PRIVATE_KEY_FROM_THIS_DEVICE>";

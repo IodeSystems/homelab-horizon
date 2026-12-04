@@ -181,6 +181,7 @@ func newTestServer(t *testing.T, cfg *config.Config) *Server {
 		health:        &HealthStatus{healthy: true},
 		configShares:  make(map[string]*configShare),
 		installGrants: newInstallGrants(),
+		selfRekey:     newSelfRekeyState(),
 	}
 	s.config.Store(cfg)
 	return s

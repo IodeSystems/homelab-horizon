@@ -373,3 +373,31 @@ func rebuildChain(chain string, opts ForwardChainOpts) error {
 	}
 	return nil
 }
+
+// AddStagedPeer puts a peer on the running interface with no allowed IPs: it
+// can complete a handshake, which proves its holder has the private key, but
+// no traffic is routed to or accepted from it. The config file is not touched,
+// so the next `wg syncconf` (Reload) drops it again; the self re-key loop
+// (internal/server/rekey_self.go) puts it back each tick until it commits.
+func (w *WGConfig) AddStagedPeer(publicKey string) error {
+	if !ValidatePublicKey(publicKey) {
+		return fmt.Errorf("not a WireGuard public key")
+	}
+	if out, err := exec.Command("wg", "set", w.iface, "peer", publicKey).CombinedOutput(); err != nil {
+		return fmt.Errorf("wg set %s peer: %v: %s", w.iface, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// RemoveStagedPeer takes a staged peer off the running interface. Only for a
+// key that is not in the config file: a configured peer is removed with
+// RemovePeer and Reload.
+func (w *WGConfig) RemoveStagedPeer(publicKey string) error {
+	if !ValidatePublicKey(publicKey) {
+		return fmt.Errorf("not a WireGuard public key")
+	}
+	if out, err := exec.Command("wg", "set", w.iface, "peer", publicKey, "remove").CombinedOutput(); err != nil {
+		return fmt.Errorf("wg set %s peer remove: %v: %s", w.iface, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
