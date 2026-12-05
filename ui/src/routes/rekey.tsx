@@ -17,6 +17,7 @@ import {
 import { apiFetch } from "../api/client";
 import type { SelfRekeyResp, SelfRekeyStatusResp } from "../api/generated-types";
 import { fillConfig, generateWGKeyPair, x25519Unavailable } from "../components/invite/keygen";
+import { ConfigHandoff, pageCardSx, pageContentSx, pageFrameSx, pageTitleSx } from "../components/invite/ConfigHandoff";
 
 // A VPN client re-keys itself, in place (internal/server/rekey_self.go).
 //
@@ -26,6 +27,8 @@ import { fillConfig, generateWGKeyPair, x25519Unavailable } from "../components/
 // only. It takes the device's place on its first connection; until then the
 // old key keeps working. The owner's authenticator code is required, because
 // whoever stole the old key holds this tunnel too.
+//
+// Laid out for a phone first: that is where the WireGuard app's key editor is.
 
 export type KeySource = "app" | "browser";
 
@@ -38,6 +41,19 @@ export type RekeyState =
   | { kind: "done"; name: string; publicKey: string };
 
 const short = (k: string) => (k.length > 8 ? `${k.slice(0, 8)}…` : k);
+const until = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function Steps({ items }: { items: React.ReactNode[] }) {
+  return (
+    <Box component="ol" sx={{ pl: 2.5, my: 1, "& li": { mb: 0.75 } }}>
+      {items.map((it, i) => (
+        <Typography component="li" variant="body2" key={i}>
+          {it}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
 
 export function RekeyView({
   state,
@@ -83,55 +99,29 @@ export function RekeyView({
       case "staged":
         return (
           <>
-            <Typography sx={{ mb: 2 }}>
-              <strong>{state.staged.name}</strong> ({state.staged.address}): new key {short(state.staged.pending.publicKey)}{" "}
-              is staged until {new Date(state.staged.pending.expiresAt).toLocaleString()}.
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              <strong>{state.staged.name}</strong> · new key {short(state.staged.pending.publicKey)} is staged until{" "}
+              {until(state.staged.pending.expiresAt)}.
             </Typography>
             {state.config ? (
               <>
-                <Alert severity="warning" sx={{ mb: 2 }}>
-                  Save this now. It holds the new private key, which exists only on this page.
-                </Alert>
-                {state.qrSvg ? (
-                  <Box
-                    sx={{ bgcolor: "#fff", p: 1, display: "inline-block", borderRadius: 1, mb: 2 }}
-                    dangerouslySetInnerHTML={{ __html: state.qrSvg }}
-                  />
-                ) : null}
-                <Box component="pre" sx={{ p: 1, bgcolor: "action.hover", overflowX: "auto", fontSize: 13, mb: 2 }}>
-                  {state.config}
-                </Box>
-                <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-                  <Button
-                    variant="contained"
-                    onClick={() => {
-                      const blob = new Blob([state.config ?? ""], { type: "application/octet-stream" });
-                      const a = document.createElement("a");
-                      a.href = URL.createObjectURL(blob);
-                      a.download = `${state.staged.name}.conf`;
-                      a.click();
-                      URL.revokeObjectURL(a.href);
-                    }}
-                  >
-                    Download {state.staged.name}.conf
-                  </Button>
-                </Box>
-                <Typography variant="body2">
-                  Import it into WireGuard, switch from the old tunnel to the new one, and connect.
+                <ConfigHandoff name={state.staged.name} config={state.config} qrSvg={state.qrSvg} />
+                <Typography variant="body2" sx={{ mt: 2 }}>
+                  Switch from the old tunnel to the new one, and connect.
                 </Typography>
               </>
             ) : (
-              <Typography variant="body2">
-                Now save the tunnel in your WireGuard app with the new private key, and reconnect.
-              </Typography>
+              <Steps
+                items={[
+                  <>Back in the WireGuard app, <strong>save</strong> the tunnel (with the new private key).</>,
+                  <>Turn the tunnel off and on.</>,
+                ]}
+              />
             )}
-            <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 2 }}>
-              <CircularProgress size={16} />
-              <Typography variant="body2" color="text.secondary">
-                Waiting for the new key's first connection. When it connects, hz moves this device to it and the old key
-                stops working. This page may lose its connection for a moment while you switch.
-              </Typography>
-            </Box>
+            <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ mt: 2 }}>
+              Waiting for the new key's first connection. Then hz moves this device to it and the old key stops working.
+              This page may lose its connection for a moment while you switch.
+            </Alert>
           </>
         );
       case "ready":
@@ -146,51 +136,60 @@ export function RekeyView({
                 {state.error}
               </Alert>
             ) : null}
-            <Typography sx={{ mb: 1 }}>
-              This device: <strong>{st.name}</strong> ({st.address}), key {short(st.publicKey ?? "")}
-            </Typography>
+            <Box sx={{ mb: 2 }}>
+              <Typography sx={{ fontWeight: 600 }}>{st.name}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {st.address} · key {short(st.publicKey ?? "")}
+              </Typography>
+            </Box>
             {st.pending ? (
               <Alert severity="info" sx={{ mb: 2 }}>
-                Key {short(st.pending.publicKey)} is already staged (by {st.pending.by}) until{" "}
-                {new Date(st.pending.expiresAt).toLocaleString()}. Staging another replaces it.
+                Key {short(st.pending.publicKey)} is already staged until {until(st.pending.expiresAt)}. Staging another
+                replaces it.
               </Alert>
             ) : null}
-            <Typography variant="body2" sx={{ mb: 2 }}>
-              The new key is made on this device; hz gets only its public half. It takes this device's place on its first
-              connection, keeping the name, address and access. Until then the current key keeps working.
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              The new key is made on this device; hz gets only its public half. It takes over on its first connection,
+              keeping the name, address and access. The current key works until then.
             </Typography>
             <RadioGroup value={source} onChange={(e) => onSource(e.target.value as KeySource)} sx={{ mb: 1 }}>
-              <FormControlLabel value="app" control={<Radio />} label="I made the key in my WireGuard app (or with wg genkey)" />
-              <FormControlLabel value="browser" control={<Radio />} label="Make the key here, and give me a new config" />
+              <FormControlLabel value="app" control={<Radio size="small" />} label={<Typography variant="body2">Make the key in the WireGuard app</Typography>} />
+              <FormControlLabel value="browser" control={<Radio size="small" />} label={<Typography variant="body2">Make it here and download a new config</Typography>} />
             </RadioGroup>
             {source === "app" ? (
               <>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  In the WireGuard app, edit this tunnel and tap the generate button by the private key, then copy the
-                  public key it shows (do not save yet). On a computer: <code>wg genkey | tee new.key | wg pubkey</code>.
-                </Typography>
+                <Steps
+                  items={[
+                    <>In WireGuard, edit this tunnel and tap the <strong>generate</strong> button beside Private key. Don&apos;t save yet.</>,
+                    <>Copy the <strong>Public key</strong> it shows, and paste it here.</>,
+                  ]}
+                />
                 <TextField
                   fullWidth
-                  label="New PUBLIC key"
+                  size="small"
+                  label="New public key"
                   value={publicKey}
                   onChange={(e) => onPublicKey(e.target.value)}
                   error={publicKey !== "" && !keyOK}
-                  helperText={publicKey !== "" && !keyOK ? "A WireGuard public key is 44 characters of base64" : " "}
-                  slotProps={{ htmlInput: { spellCheck: false, autoCapitalize: "off" } }}
-                  sx={{ mb: 1 }}
+                  helperText={publicKey !== "" && !keyOK ? "A WireGuard public key is 44 characters of base64" : "On a computer: wg genkey | tee new.key | wg pubkey"}
+                  slotProps={{ htmlInput: { spellCheck: false, autoCapitalize: "off", autoCorrect: "off" } }}
+                  sx={{ mb: 2 }}
                 />
               </>
             ) : null}
             <TextField
               fullWidth
+              size="small"
               label={st.owner ? `Username (this device is ${st.owner}'s)` : "Username"}
               value={username}
               onChange={(e) => onUsername(e.target.value)}
               autoComplete="username"
+              slotProps={{ htmlInput: { autoCapitalize: "off" } }}
               sx={{ mb: 2 }}
             />
             <TextField
               fullWidth
+              size="small"
               label="Code from your authenticator app"
               value={code}
               onChange={(e) => onCode(e.target.value)}
@@ -198,21 +197,19 @@ export function RekeyView({
               slotProps={{ htmlInput: { inputMode: "numeric" } }}
               sx={{ mb: 2 }}
             />
-            <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button variant="contained" onClick={onStage} disabled={busy || !keyOK || !username.trim() || !code.trim()}>
-                {busy ? "Staging…" : "Stage new key"}
-              </Button>
-            </Box>
+            <Button variant="contained" size="large" fullWidth onClick={onStage} disabled={busy || !keyOK || !username.trim() || !code.trim()}>
+              {busy ? "Staging…" : "Stage new key"}
+            </Button>
           </>
         );
       }
     }
   })();
   return (
-    <Box sx={{ maxWidth: 600, mx: "auto", mt: 6, px: 2 }}>
-      <Card>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>
+    <Box sx={pageFrameSx}>
+      <Card sx={pageCardSx}>
+        <CardContent sx={pageContentSx}>
+          <Typography variant="h5" gutterBottom sx={pageTitleSx}>
             Re-key this VPN device
           </Typography>
           {body}

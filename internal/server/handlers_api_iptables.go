@@ -58,6 +58,7 @@ func (s *Server) buildClassifierInputs() (
 		JailedPeers:  cfg.GetJailedPeers(),
 		HAProxyPorts: cfg.HAProxyJailPorts(),
 		Profiles:     cfg.VPNProfiles,
+		GatewayLANIP: cfg.LocalInterface,
 
 		Forwards:      iptables.ForwardsFromConfig(cfg),
 		ReservedPorts: cfg.ForwardReservedPorts(),

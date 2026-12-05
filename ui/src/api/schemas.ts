@@ -244,6 +244,8 @@ export const RekeyPeerResponseSchema = z.object({
   qrCode: z.string(),
   shareToken: z.string().optional(),
   shareURL: z.string().optional(),
+  staged: z.boolean(),
+  expiresAt: z.string().optional(),
 });
 
 export const ConfigShareSchema = z.object({

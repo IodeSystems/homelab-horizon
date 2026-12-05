@@ -14,6 +14,7 @@ import baseTheme from "../theme";
 import { routeTree } from "../routeTree.gen";
 import { RekeyView, type KeySource, type RekeyState } from "../routes/rekey";
 import { isPublicRoute } from "../routes/__root";
+import { ConfigHandoff, tunnelFileName } from "./invite/ConfigHandoff";
 
 let failures = 0;
 let checks = 0;
@@ -95,12 +96,23 @@ console.log("· staged, and done");
     config: "[Interface]\nPrivateKey = <PRIVATE_KEY_FROM_THIS_DEVICE>\n",
   };
   const app = view({ kind: "staged", status, staged });
-  check(app.text.includes("save the tunnel in your WireGuard app") && app.text.includes("Waiting for the new key's first connection"), "app key: what to do next, and that it is waiting");
+  check(app.text.includes("save the tunnel") && app.text.includes("Waiting for the new key's first connection"), "app key: what to do next, and that it is waiting");
   check(!app.text.includes("Download"), "app key: no config to download");
   const made = view({ kind: "staged", status, staged, config: "[Interface]\nPrivateKey = SECRET-ON-THIS-PAGE\n" });
   check(made.text.includes("SECRET-ON-THIS-PAGE") && made.text.includes("Download carl-laptop.conf") && made.text.includes("Save this now"), "browser key: the filled config, once, with a download");
   const done = view({ kind: "done", name: "carl-laptop", publicKey: NEW });
   check(done.text.includes("Done.") && done.text.includes("old key no longer connects"), "done says the old key is gone");
+}
+
+console.log("· the config hand-off, for a phone");
+{
+  check(tunnelFileName("carl-laptop") === "carl-laptop.conf", "a short name is the file name");
+  check(tunnelFileName("carl's android phone 2") === "carl-s-android-.conf", "a long or odd name is cut to what the WireGuard app takes (15)");
+  const h = draw(<ConfigHandoff name="carl-android-2" config={"[Interface]\nPrivateKey = K\n"} qrSvg='<svg data-qr="1"></svg>' />);
+  check(/data-config-download[^>]*>Download carl-android-2\.conf/.test(h.html) || h.text.includes("Download carl-android-2.conf"), "download first, named for the app");
+  check(h.text.includes("Import from file or archive"), "says how the app imports it");
+  check(h.text.includes("Show QR code (for another device to scan)"), "the QR waits behind a button");
+  check(/white-space:\s*pre-wrap/.test(h.html) && /word-break:\s*break-all/.test(h.html), "the config text wraps on a phone");
 }
 
 console.log("· /rekey renders without a session, through the real router");

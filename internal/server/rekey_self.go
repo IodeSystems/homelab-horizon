@@ -82,6 +82,10 @@ type selfRekeyState struct {
 	failures  map[string]*selfRekeyFailures // client name -> failed attempts
 	usedCodes map[string]time.Time          // userID|code -> when it was used
 	runtime   selfRekeyRuntime              // nil: s.wg
+
+	// genKeyPair mints the admin Rekey button's key pair; nil is
+	// wireguard.GenerateKeyPair (the wg binary). Tests only.
+	genKeyPair func() (string, string, error)
 }
 
 func newSelfRekeyState() *selfRekeyState {
@@ -257,28 +261,11 @@ func (s *Server) selfRekeyStage(w http.ResponseWriter, r *http.Request) {
 	delete(st.failures, peer.Name)
 	st.usedCodes[user.ID+"|"+code] = now
 
-	// A new staging replaces the one before it.
-	if old := st.pending[peer.Name]; old != nil && old.onWire {
-		if err := s.rekeyRuntime().RemoveStagedPeer(old.newKey); err != nil {
-			slog.Warn("vpn self re-key: could not remove the earlier staged key", "peer", peer.Name, "err", err)
-		}
-	}
-	p := &selfRekeyPending{
-		name: peer.Name, oldKey: peer.PublicKey, newKey: pub, address: peerAddress(peer.AllowedIPs),
-		by: user.Username, staged: now, expires: now.Add(selfRekeyTTL),
-	}
-	if err := s.rekeyRuntime().AddStagedPeer(pub); err != nil {
-		delete(st.pending, peer.Name)
-		writeJSONError(w, http.StatusInternalServerError, "could not stage the key on the VPN interface: "+err.Error())
+	p, err := s.stageRekeyLocked(peer, pub, user.Username, now)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	p.onWire = true
-	st.pending[peer.Name] = p
-
-	slog.Info("vpn self re-key staged", "peer", peer.Name, "by", user.Username, "new_key", shortKey(pub), "expires", p.expires.UTC().Format(time.RFC3339))
-	s.notifyNtfy("VPN re-key staged: "+peer.Name,
-		fmt.Sprintf("%s staged a new key (%s…) for %s. It replaces the current key on its first connection, or is dropped at %s.",
-			user.Username, shortKey(pub), peer.Name, p.expires.UTC().Format(time.RFC3339)), "key", "default")
 
 	profile := s.cfg().GetPeerProfile(peer.Name)
 	if profile == "" {
@@ -288,6 +275,34 @@ func (s *Server) selfRekeyStage(w http.ResponseWriter, r *http.Request) {
 		OK: true, Name: peer.Name, Address: p.address, Pending: p.view(),
 		Config: s.generateClientConfig(apitypes.InvitePrivateKeyPlaceholder, p.address, profile),
 	})
+}
+
+// stageRekeyLocked puts pub on the interface as peer's staged key, replacing
+// any key staged for it before. Called with s.selfRekey.mu held; used by the
+// self re-key and by the admin Rekey button.
+func (s *Server) stageRekeyLocked(peer *wireguard.Peer, pub, by string, now time.Time) (*selfRekeyPending, error) {
+	st := s.selfRekey
+	if old := st.pending[peer.Name]; old != nil && old.onWire {
+		if err := s.rekeyRuntime().RemoveStagedPeer(old.newKey); err != nil {
+			slog.Warn("vpn re-key: could not remove the earlier staged key", "peer", peer.Name, "err", err)
+		}
+	}
+	delete(st.pending, peer.Name)
+	p := &selfRekeyPending{
+		name: peer.Name, oldKey: peer.PublicKey, newKey: pub, address: peerAddress(peer.AllowedIPs),
+		by: by, staged: now, expires: now.Add(selfRekeyTTL),
+	}
+	if err := s.rekeyRuntime().AddStagedPeer(pub); err != nil {
+		return nil, fmt.Errorf("could not stage the key on the VPN interface: %w", err)
+	}
+	p.onWire = true
+	st.pending[peer.Name] = p
+
+	slog.Info("vpn re-key staged", "peer", peer.Name, "by", by, "new_key", shortKey(pub), "expires", p.expires.UTC().Format(time.RFC3339))
+	s.notifyNtfy("VPN re-key staged: "+peer.Name,
+		fmt.Sprintf("%s staged a new key (%s…) for %s. It replaces the current key on its first connection, or is dropped at %s.",
+			by, shortKey(pub), peer.Name, p.expires.UTC().Format(time.RFC3339)), "key", "default")
+	return p, nil
 }
 
 // selfRekeyAuthorize checks the account: enabled, owner of the client (or the

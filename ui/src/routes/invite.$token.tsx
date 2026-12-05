@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { Alert, Box, Button, Card, CardContent, CircularProgress, TextField, Typography } from "@mui/material";
 import { apiFetch } from "../api/client";
 import type { InviteCheckResp, InviteRedeemResp } from "../api/generated-types";
+import { ConfigHandoff, pageCardSx, pageContentSx, pageFrameSx, pageTitleSx } from "../components/invite/ConfigHandoff";
 import { cleanDeviceName, fillConfig, generateWGKeyPair, redeemRequest, x25519Unavailable } from "../components/invite/keygen";
 
 /** Where the device goes once connected: the server's uiUrl (hz.<domain>, or
@@ -87,6 +88,8 @@ export function InviteView({
                 )}
                 <Button
                   variant="contained"
+                  size="large"
+                  fullWidth
                   onClick={onRedeem}
                   disabled={!check.name && cleanDeviceName(deviceName) === ""}
                 >
@@ -100,41 +103,14 @@ export function InviteView({
       case "done":
         return (
           <>
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              Save this now. It holds this device's private key, which exists only on this page: hz never had it, and
-              cannot show it again.
-            </Alert>
-            <Typography sx={{ mb: 1 }}>
+            <Typography sx={{ mb: 2 }}>
               <strong>{state.name}</strong> — VPN address {state.address}
             </Typography>
-            {state.qrSvg ? (
-              <Box
-                sx={{ bgcolor: "#fff", p: 1, display: "inline-block", borderRadius: 1, mb: 2 }}
-                data-testid="invite-qr"
-                dangerouslySetInnerHTML={{ __html: state.qrSvg }}
-              />
-            ) : null}
-            <Box component="pre" sx={{ p: 1, bgcolor: "action.hover", overflowX: "auto", fontSize: 13, mb: 2 }}>
-              {state.config}
-            </Box>
-            <Button
-              variant="contained"
-              onClick={() => {
-                const blob = new Blob([state.config], { type: "application/octet-stream" });
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(blob);
-                a.download = `${state.name}.conf`;
-                a.click();
-                URL.revokeObjectURL(a.href);
-              }}
-            >
-              Download {state.name}.conf
-            </Button>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-              Import it into the WireGuard app (or scan the QR code), connect, then open hz. The VPN sends you to the
-              kiosk to pass MFA first.
+            <ConfigHandoff name={state.name} config={state.config} qrSvg={state.qrSvg} />
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
+              Connect, then open hz. The VPN sends you to the kiosk to pass MFA first.
             </Typography>
-            <Button variant="outlined" sx={{ mt: 1, textTransform: "none" }} href={inviteUILink(state.uiUrl)} data-invite-ui-link>
+            <Button variant="outlined" fullWidth sx={{ mt: 1, textTransform: "none", wordBreak: "break-all" }} href={inviteUILink(state.uiUrl)} data-invite-ui-link>
               Open hz: {inviteUILink(state.uiUrl)}
             </Button>
           </>
@@ -142,10 +118,10 @@ export function InviteView({
     }
   })();
   return (
-    <Box sx={{ maxWidth: 560, mx: "auto", mt: 6, px: 2 }}>
-      <Card>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>
+    <Box sx={pageFrameSx}>
+      <Card sx={pageCardSx}>
+        <CardContent sx={pageContentSx}>
+          <Typography variant="h5" gutterBottom sx={pageTitleSx}>
             VPN invite
           </Typography>
           {body}

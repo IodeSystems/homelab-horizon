@@ -162,6 +162,13 @@ type Inputs struct {
 	HAProxyPorts []string
 	Profiles     map[string]string // peer name → profile
 
+	// GatewayLANIP is the gateway's own LAN address (config local_interface).
+	// Jailed peers may reach HAProxy's ports there as well as on ServerWGIP:
+	// split DNS answers the kiosk/portal name with this address, so a jail
+	// that admitted only the WG address dropped the very page that frees the
+	// peer (2026-12-04). Only HAProxy's ports: its L7 jail then decides.
+	GatewayLANIP string
+
 	// Forwards are the layer-4 port forwards to emit (see forwards.go).
 	// ReservedPorts are gateway ports no forward may claim
 	// (config.ForwardReservedPorts); the generator enforces them on top of its
@@ -269,6 +276,18 @@ func ExpectedRules(in Inputs) []Rule {
 					Chain: InputChainName,
 					Args:  append(args, "-j", "ACCEPT"),
 				})
+			}
+			if lan := in.GatewayLANIP; lan != "" && lan != in.ServerWGIP {
+				for _, port := range in.HAProxyPorts {
+					if port == "" {
+						continue
+					}
+					rules = append(rules, Rule{
+						Table: "filter",
+						Chain: InputChainName,
+						Args:  []string{"-s", ip + "/32", "-d", lan + "/32", "-p", "tcp", "--dport", port, "-j", "ACCEPT"},
+					})
+				}
 			}
 			rules = append(rules, Rule{
 				Table: "filter",
@@ -387,6 +406,7 @@ func staleIfaceRules(cfg *config.Config, peers []PeerInput, serverWGIP, listenPo
 		JailedPeers:  cfg.GetJailedPeers(),
 		HAProxyPorts: cfg.HAProxyJailPorts(),
 		Profiles:     cfg.VPNProfiles,
+		GatewayLANIP: cfg.LocalInterface,
 	}
 	return ExpectedRules(in)
 }

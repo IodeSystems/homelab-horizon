@@ -277,6 +277,50 @@ func TestExpectedRulesMFAJailOpensHAProxyPorts(t *testing.T) {
 	}
 }
 
+// TestExpectedRulesMFAJailOpensHAProxyOnTheLANAddress: split DNS answers the
+// portal's name with the gateway's LAN address, so a jail that admitted HAProxy
+// only on the WG address dropped the portal itself (2026-12-04). HAProxy's
+// ports are open on the LAN address too, before the DROP; hz's own port and
+// DNS are not.
+func TestExpectedRulesMFAJailOpensHAProxyOnTheLANAddress(t *testing.T) {
+	in := Inputs{
+		WGInterface:  "wg0",
+		OutIface:     "eth0",
+		Peers:        []PeerInput{{Name: "mallory", IP: "10.100.0.99"}},
+		JailedPeers:  map[string]bool{"mallory": true},
+		ServerWGIP:   "10.100.0.1",
+		ListenPort:   "8080",
+		HAProxyPorts: []string{"80", "443"},
+		GatewayLANIP: "192.168.1.160",
+	}
+	var chain []string
+	for _, r := range ExpectedRules(in) {
+		if r.Chain == InputChainName {
+			chain = append(chain, r.Canonical())
+		}
+	}
+	idx := func(w string) int {
+		for i, c := range chain {
+			if c == w {
+				return i
+			}
+		}
+		return -1
+	}
+	drop := idx("filter|WG-INPUT|-s 10.100.0.99/32 -j DROP")
+	for _, port := range []string{"80", "443"} {
+		w := "filter|WG-INPUT|-s 10.100.0.99/32 -d 192.168.1.160/32 -p tcp --dport " + port + " -j ACCEPT"
+		if i := idx(w); i < 0 || i > drop {
+			t.Errorf("want %q before the DROP in:\n%v", w, chain)
+		}
+	}
+	for _, c := range chain {
+		if strings.Contains(c, "192.168.1.160") && (strings.Contains(c, "--dport 8080") || strings.Contains(c, "--dport 53")) {
+			t.Errorf("only HAProxy's ports belong on the LAN address: %q", c)
+		}
+	}
+}
+
 // TestJailAllowsSkipsDuplicatePort: when horizon is itself reached on an
 // HAProxy port, the same `--dport` rule would be emitted twice — harmless in
 // iptables but it makes the chain drift-check compare unequal forever, which

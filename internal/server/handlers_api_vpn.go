@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/iodesystems/homelab-horizon/internal/apitypes"
 	"github.com/iodesystems/homelab-horizon/internal/config"
@@ -308,6 +310,10 @@ func (s *Server) handleAPIDeletePeer(w http.ResponseWriter, r *http.Request) {
 			cfg.DeletePeerProfile(peerName)
 			cfg.DeletePeerProject(peerName)
 			cfg.DeleteMFAPeer(peerName)
+			// vpn_admins is by name: left in place, the next client given
+			// this name (an invite, say) would be an admin without anyone
+			// deciding it.
+			cfg.VPNAdmins = slices.DeleteFunc(slices.Clone(cfg.VPNAdmins), func(n string) bool { return n == peerName })
 		}
 		cfg.WGPeers = wgPeers
 	}); err != nil {
@@ -560,6 +566,7 @@ func (s *Server) wgChainOpts() wireguard.ForwardChainOpts {
 		HAProxyPorts: cfg.HAProxyJailPorts(),
 		ServerWGIP:   strings.TrimSpace(strings.Split(s.wg.GetAddress(), "/")[0]),
 		ListenPort:   listenPort,
+		GatewayLANIP: cfg.LocalInterface,
 	}
 }
 
@@ -636,28 +643,59 @@ func (s *Server) handleAPIRekeyPeer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Generate new keypair
-	privKey, pubKey, err := wireguard.GenerateKeyPair()
+	gen := wireguard.GenerateKeyPair
+	if s.selfRekey.genKeyPair != nil {
+		gen = s.selfRekey.genKeyPair
+	}
+	privKey, pubKey, err := gen()
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	// Replace the public key in WG config
-	if err := s.wg.ReplacePeerKey(req.PublicKey, pubKey); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
-		return
+	// By default the new key is STAGED: it takes the peer's slot on its first
+	// handshake (rekey_self.go) and the old key works until then. Replacing it
+	// at once cut off a device re-keyed through its own tunnel before the
+	// config could reach it (2026-12-04). RevokeNow is the old behaviour, for
+	// a key someone else holds.
+	var staged *selfRekeyPending
+	s.selfRekey.mu.Lock()
+	if req.RevokeNow {
+		if old := s.selfRekey.pending[peer.Name]; old != nil {
+			if old.onWire {
+				_ = s.rekeyRuntime().RemoveStagedPeer(old.newKey)
+			}
+			delete(s.selfRekey.pending, peer.Name)
+		}
+		if err := s.wg.ReplacePeerKey(req.PublicKey, pubKey); err != nil {
+			s.selfRekey.mu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		wgPeers := s.snapshotWGPeers()
+		if err := s.updateConfig(func(cfg *config.Config) {
+			cfg.WGPeers = wgPeers
+		}); err != nil {
+			s.selfRekey.mu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
+			return
+		}
+		s.applyPeerChange()
+		slog.Info("vpn re-key: old key revoked at once", "peer", peer.Name, "new_key", shortKey(pubKey))
+	} else {
+		by := "admin"
+		if u := s.currentUser(r); u != nil {
+			by = u.Username
+		}
+		var err error
+		staged, err = s.stageRekeyLocked(peer, pubKey, by, time.Now())
+		if err != nil {
+			s.selfRekey.mu.Unlock()
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
-
-	wgPeers := s.snapshotWGPeers()
-	if err := s.updateConfig(func(cfg *config.Config) {
-		cfg.WGPeers = wgPeers
-	}); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
-		return
-	}
-	if err := s.wg.Reload(); err != nil {
-		slog.Warn("wg.Reload", "err", err)
-	}
+	s.selfRekey.mu.Unlock()
 
 	// Extract primary IP
 	primaryIP := ""
@@ -682,6 +720,10 @@ func (s *Server) handleAPIRekeyPeer(w http.ResponseWriter, r *http.Request) {
 	qrCode := qr.GenerateSVG(clientConfig, 256)
 
 	resp := apitypes.RekeyPeerResponse{OK: true, Config: clientConfig, QRCode: qrCode}
+	if staged != nil {
+		resp.Staged = true
+		resp.ExpiresAt = staged.expires.UTC().Format(time.RFC3339)
+	}
 
 	// A share link is an unauthenticated URL on the kiosk that serves this
 	// client's full config, private key included, until revoked or hz

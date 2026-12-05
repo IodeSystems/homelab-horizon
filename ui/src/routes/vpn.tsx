@@ -574,6 +574,7 @@ function PeerConfigDialog({
   const [copied, setCopied] = useState("");
   const [confirmRekey, setConfirmRekey] = useState(false);
   const [wantShare, setWantShare] = useState(false);
+  const [revokeNow, setRevokeNow] = useState(false);
 
   // Reset state when dialog opens/closes or peer changes
   const [lastPeerKey, setLastPeerKey] = useState("");
@@ -582,6 +583,7 @@ function PeerConfigDialog({
     setRekeyResult(null);
     setConfirmRekey(false);
     setWantShare(false);
+    setRevokeNow(false);
     setCopied("");
   }
 
@@ -603,7 +605,7 @@ function PeerConfigDialog({
 
   const handleRekey = () => {
     if (!peer) return;
-    rekeyPeer.mutate({ publicKey: peer.publicKey, share: wantShare }, {
+    rekeyPeer.mutate({ publicKey: peer.publicKey, share: wantShare, revokeNow }, {
       onSuccess: (data) => {
         setRekeyResult(data);
         setConfirmRekey(false);
@@ -646,8 +648,16 @@ function PeerConfigDialog({
             )}
 
             {rekeyResult && (
-              <Alert severity="success" sx={{ mb: 2 }}>
-                Peer re-keyed successfully. The old config is now invalid.
+              <Alert severity="success" sx={{ mb: 2 }} data-rekey-result>
+                {rekeyResult.staged ? (
+                  <>
+                    New key ready. Load this config on the device and connect: on its first connection it replaces the
+                    old key, which works until then
+                    {rekeyResult.expiresAt ? ` (if it never connects, it is dropped at ${new Date(rekeyResult.expiresAt).toLocaleTimeString()})` : ""}.
+                  </>
+                ) : (
+                  <>Re-keyed. The old key no longer connects.</>
+                )}
               </Alert>
             )}
 
@@ -779,9 +789,22 @@ function PeerConfigDialog({
               </Box>
             }
           >
-            This will generate a new keypair and <strong>invalidate</strong> the
-            client's current WireGuard config. They will need the new config to
-            reconnect.
+            {revokeNow ? (
+              <>
+                This makes a new key and <strong>cuts off the current one now</strong>: the device cannot connect
+                until it loads the new config. Do not use this from the device you are re-keying.
+              </>
+            ) : (
+              <>
+                This makes a new key and shows its config. The device keeps working on its current key until it
+                connects with the new one; then the old key stops working. Safe from the device itself.
+              </>
+            )}
+            <FormControlLabel
+              sx={{ display: "flex", mt: 1 }}
+              control={<Checkbox size="small" checked={revokeNow} onChange={(e) => setRevokeNow(e.target.checked)} />}
+              label="Cut off the current key now (a lost or stolen device)"
+            />
             <FormControlLabel
               sx={{ display: "flex", mt: 1 }}
               control={

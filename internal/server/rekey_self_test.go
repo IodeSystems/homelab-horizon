@@ -15,6 +15,7 @@ import (
 	"github.com/pquerna/otp/totp"
 
 	"github.com/iodesystems/homelab-horizon/internal/apitypes"
+	"github.com/iodesystems/homelab-horizon/internal/config"
 	"github.com/iodesystems/homelab-horizon/internal/db"
 	"github.com/iodesystems/homelab-horizon/internal/wireguard"
 )
@@ -316,5 +317,63 @@ func TestSelfRekeyExpiresAndRestages(t *testing.T) {
 	}
 	if p := s.wg.GetPeerByPublicKey(laptopOldKey); p == nil || p.Name != "carl-laptop" {
 		t.Fatal("expiry touched the configured key")
+	}
+}
+
+// TestDeletingAClientTakesItsNameOffTheAdminList: vpn_admins is by name, so a
+// deleted admin's name left on it made the next client given that name (an
+// invite, say) an admin without anyone deciding it.
+func TestDeletingAClientTakesItsNameOffTheAdminList(t *testing.T) {
+	f := rekeyServer(t)
+	s := f.s
+	if err := s.updateConfig(func(c *config.Config) { c.VPNAdmins = []string{"carl-laptop", "carl-phone"} }); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.handleAPIDeletePeer(w, asAdmin(s, http.MethodPost, "/api/v1/vpn/peers/delete", `{"publicKey":"`+laptopOldKey+`"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	if got := s.cfg().VPNAdmins; len(got) != 1 || got[0] != "carl-phone" {
+		t.Fatalf("vpn_admins after deleting carl-laptop = %v, want [carl-phone]", got)
+	}
+}
+
+// TestAdminRekeyStagesByDefault: the admin Rekey button hands back the new
+// config and stages the key; the old key keeps working until the new one
+// connects. Replacing it at once cut off a phone re-keyed through its own
+// tunnel before the config reached it (2026-12-04). revokeNow still does.
+func TestAdminRekeyStagesByDefault(t *testing.T) {
+	f := rekeyServer(t)
+	s := f.s
+	minted := 10
+	s.selfRekey.genKeyPair = func() (string, string, error) {
+		minted++
+		return testWGKey(byte(minted + 100)), testWGKey(byte(minted)), nil
+	}
+	w := httptest.NewRecorder()
+	s.handleAPIRekeyPeer(w, asAdmin(s, http.MethodPost, "/api/v1/vpn/peers/rekey", `{"publicKey":"`+laptopOldKey+`"}`))
+	var out apitypes.RekeyPeerResponse
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || !out.Staged || out.ExpiresAt == "" {
+		t.Fatalf("rekey: %d %s", w.Code, w.Body.String())
+	}
+	if p := s.wg.GetPeerByPublicKey(laptopOldKey); p == nil {
+		t.Fatal("the old key stopped working before the new one connected")
+	}
+	pend := s.selfRekey.pending["carl-laptop"]
+	if pend == nil || !f.wire.on[pend.newKey] || !strings.Contains(out.Config, laptopIP) {
+		t.Fatalf("not staged: %+v", pend)
+	}
+
+	w = httptest.NewRecorder()
+	s.handleAPIRekeyPeer(w, asAdmin(s, http.MethodPost, "/api/v1/vpn/peers/rekey", `{"publicKey":"`+laptopOldKey+`","revokeNow":true}`))
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Staged {
+		t.Fatalf("revokeNow: %d %s", w.Code, w.Body.String())
+	}
+	if s.wg.GetPeerByPublicKey(laptopOldKey) != nil {
+		t.Fatal("revokeNow left the old key working")
+	}
+	if len(s.selfRekey.pending) != 0 || f.wire.on[pend.newKey] {
+		t.Fatal("revokeNow left the earlier staged key behind")
 	}
 }

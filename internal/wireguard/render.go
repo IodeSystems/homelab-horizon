@@ -707,6 +707,9 @@ type ForwardChainOpts struct {
 	// them so HAProxy can apply the L7 half of the jail (portal vs everything
 	// else); empty when HAProxy is disabled.
 	HAProxyPorts []string
+
+	// GatewayLANIP: see iptables.Inputs.GatewayLANIP.
+	GatewayLANIP string
 }
 
 // expectedRulesInputs translates this package's options into the generator's.
@@ -738,6 +741,7 @@ func (opts ForwardChainOpts) expectedRulesInputs() iptables.Inputs {
 		JailedPeers:  opts.JailedPeers,
 		HAProxyPorts: opts.HAProxyPorts,
 		Profiles:     opts.Profiles,
+		GatewayLANIP: opts.GatewayLANIP,
 	}
 }
 

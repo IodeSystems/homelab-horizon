@@ -3436,6 +3436,14 @@ export interface PeerConfigResponse {
 export interface RekeyPeerReq {
   publicKey: string;
   share?: boolean;
+  /**
+   * RevokeNow replaces the key at once: the device is cut off until it
+   * imports the new config. For a key that is in someone else's hands.
+   * Otherwise the new key is staged and takes over on its first connection,
+   * and the old key works until then, so a device re-keyed through its own
+   * tunnel still receives the config.
+   */
+  revokeNow?: boolean;
 }
 /**
  * RekeyPeerResponse: ShareToken and ShareURL are set only when the request
@@ -3445,6 +3453,12 @@ export interface RekeyPeerResponse {
   ok: boolean;
   config: string;
   qrCode: string;
+  /**
+   * Staged: the new key waits for its first connection (until ExpiresAt,
+   * RFC 3339); the old key still works. False when RevokeNow replaced it.
+   */
+  staged: boolean;
+  expiresAt?: string;
   shareToken?: string;
   shareURL?: string;
 }
