@@ -35,6 +35,9 @@ import {
   TableRow,
   TextField,
   Typography,
+  Stack,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
@@ -126,6 +129,7 @@ function DomainRow({
   environment,
   onAssign,
   onSnack,
+  layout = "row",
 }: {
   domain: DomainAnalysis;
   projectIndex: ProjectIndex;
@@ -142,6 +146,8 @@ function DomainRow({
    */
   onAssign: (() => void) | undefined;
   onSnack: (message: string, severity: "success" | "error") => void;
+  /** "card" below `md`: nine columns do not fit a phone. */
+  layout?: "row" | "card";
 }) {
   const [open, setOpen] = useState(false);
   const addSSL = useAddDomainSSL();
@@ -397,6 +403,67 @@ function DomainRow({
         )}
     </>
   );
+
+  if (layout === "card") {
+    return (
+      <Paper data-domain-card={domain.domain} sx={{ p: 1.75 }}>
+        <Box
+          onClick={() => setOpen(!open)}
+          sx={{ display: "flex", alignItems: "flex-start", gap: 1, cursor: "pointer" }}
+        >
+          <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{nameBlock}</Box>
+          {removeSSLButton}
+          <IconButton size="small" aria-label={open ? `Hide ${domain.domain} details` : `Show ${domain.domain} details`}>
+            {open ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
+          </IconButton>
+        </Box>
+        {/* Labelled: a card has no header row to say which dot is which. */}
+        <Box sx={{ display: "flex", gap: 2, mt: 0.75, flexWrap: "wrap" }}>
+          {(
+            [
+              ["Int DNS", intDNSDot],
+              ["Ext DNS", extDNSDot],
+              ["Proxy", proxyDot],
+              ["HTTPS", httpsDot],
+            ] as const
+          ).map(([label, dot]) => (
+            <Box key={label} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+              {dot}
+              <Typography variant="caption" color="text.secondary">
+                {label}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+        <Box
+          sx={{
+            mt: 1.5,
+            pt: 1.5,
+            borderTop: 1,
+            borderColor: "divider",
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            columnGap: 2,
+            rowGap: 1,
+            alignItems: "start",
+          }}
+        >
+          <Typography variant="caption" color="text.secondary" sx={{ pt: 0.25 }}>
+            {PROJECT_COLUMN_LABEL}
+          </Typography>
+          <LocationCell index={projectIndex} project={project} />
+          <Typography variant="caption" color="text.secondary" sx={{ pt: 0.25 }}>
+            {PLACEMENT_COLUMN_LABEL}
+          </Typography>
+          <Box>{rungBlock}</Box>
+        </Box>
+        <Collapse in={open} timeout="auto" unmountOnExit>
+          {details}
+        </Collapse>
+      </Paper>
+    );
+  }
+
   return (
     <>
       <TableRow
@@ -535,6 +602,8 @@ function DriftBanner({ detail }: { detail: DNSDriftInfoResp }) {
 }
 
 function DomainsPage() {
+  // Below `md` each zone's list is cards: nine columns do not fit a phone.
+  const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
   const { data, isLoading, error } = useDomains();
   const projects = useProjects();
   const environments = useEnvironments();
@@ -713,6 +782,27 @@ function DomainsPage() {
             >
               {zone}
             </Typography>
+            {isPhone ? (
+              <Stack spacing={1.25} data-domain-cards>
+                {domains.map((d) => (
+                  <DomainRow
+                    key={d.domain}
+                    layout="card"
+                    domain={d}
+                    projectIndex={projectIndex}
+                    assignIndex={assignIndex}
+                    project={placementOf.get(d.serviceName)?.project}
+                    environment={placementOf.get(d.serviceName)?.environment}
+                    onAssign={
+                      d.hasService && d.serviceName
+                        ? () => setAssignService(d.serviceName)
+                        : undefined
+                    }
+                    onSnack={showSnack}
+                  />
+                ))}
+              </Stack>
+            ) : (
             <TableContainer component={Paper}>
               <Table>
                 <TableHead>
@@ -748,6 +838,7 @@ function DomainsPage() {
                 </TableBody>
               </Table>
             </TableContainer>
+            )}
           </Box>
         ));
       })()}

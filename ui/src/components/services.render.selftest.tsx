@@ -12,7 +12,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter, createMemoryHistory } from "@tanstack/react-router";
-import { ThemeProvider } from "@mui/material/styles";
+import { ThemeProvider, createTheme } from "@mui/material/styles";
 import baseTheme from "../theme";
 import type { Service } from "../api/types";
 import { routeTree } from "../routeTree.gen";
@@ -54,7 +54,17 @@ function seeded(): QueryClient {
   return qc;
 }
 
-async function at(path: string): Promise<{ html: string; text: string }> {
+// A phone, as far as MUI can tell: on the server useMediaQuery asks the
+// theme's ssrMatchMedia, and every `breakpoints.down(...)` is a max-width query.
+const phoneTheme = createTheme(baseTheme, {
+  components: {
+    MuiUseMediaQuery: {
+      defaultProps: { ssrMatchMedia: (q: string) => ({ matches: q.includes("max-width") }) },
+    },
+  },
+});
+
+async function at(path: string, theme = baseTheme): Promise<{ html: string; text: string }> {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -62,7 +72,7 @@ async function at(path: string): Promise<{ html: string; text: string }> {
   await router.load();
   const html = renderToStaticMarkup(
     <QueryClientProvider client={seeded()}>
-      <ThemeProvider theme={baseTheme}>
+      <ThemeProvider theme={theme}>
         <RouterProvider router={router as never} />
       </ThemeProvider>
     </QueryClientProvider>,
@@ -100,6 +110,23 @@ console.log("services — the type-in filter, rendered through the real router")
   const none = await at("/services?q=nothing-matches");
   check(none.text.includes("No matching services."), "a filter that matches nothing says so");
   check(none.text.includes("All (0)"), "and counts zero");
+}
+
+console.log("services — on a phone, rows are cards");
+{
+  const phone = await at("/services", phoneTheme);
+  const cards = phone.html.match(/data-service-card="[^"]+"/g) ?? [];
+  check(cards.length === 4, `a phone gets one card per service (got ${cards.length})`);
+  check(!/<table/.test(phone.html), "…and no table, whose columns ran off the screen");
+  check(["shop-current", "shop-next", "docs", "printer"].every((n) => phone.text.includes(n)), "every service is named");
+  // A card has no header row, so each dot carries its own label.
+  check(["Int DNS", "Ext DNS", "Proxy"].every((l) => phone.text.includes(l)), "the status dots are labelled on the card");
+  check(phone.text.includes("shop.example.com"), "a card shows its domains");
+  check(phone.text.includes("Assign to a project") || phone.text.includes("Change project or rung"), "…and keeps the assign control");
+  const desk = await at("/services");
+  check(!/data-service-card=/.test(desk.html) && /<table/.test(desk.html), "the desktop list is still the table");
+  const none = await at("/services?q=nothing-matches", phoneTheme);
+  check(none.text.includes("No matching services."), "a phone filter that matches nothing says so");
 }
 
 console.log(`\n${checks - failures}/${checks} checks passed`);

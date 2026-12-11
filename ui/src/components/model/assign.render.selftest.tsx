@@ -32,7 +32,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter, createMemoryHistory } from "@tanstack/react-router";
-import { ThemeProvider } from "@mui/material/styles";
+import { ThemeProvider, createTheme } from "@mui/material/styles";
 import baseTheme from "../../theme";
 import type {
   DomainResp,
@@ -223,7 +223,17 @@ function strip(html: string): string {
     .replace(/\s+/g, " ");
 }
 
-async function at(path: string, fixture: Fixture): Promise<Rendered> {
+// A phone, as far as MUI can tell: on the server useMediaQuery asks the
+// theme's ssrMatchMedia, and every `breakpoints.down(...)` is a max-width query.
+const phoneTheme = createTheme(baseTheme, {
+  components: {
+    MuiUseMediaQuery: {
+      defaultProps: { ssrMatchMedia: (q: string) => ({ matches: q.includes("max-width") }) },
+    },
+  },
+});
+
+async function at(path: string, fixture: Fixture, theme = baseTheme): Promise<Rendered> {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -231,7 +241,7 @@ async function at(path: string, fixture: Fixture): Promise<Rendered> {
   await router.load();
   const html = renderToStaticMarkup(
     <QueryClientProvider client={seeded(fixture)}>
-      <ThemeProvider theme={baseTheme}>
+      <ThemeProvider theme={theme}>
         <RouterProvider router={router as never} />
       </ThemeProvider>
     </QueryClientProvider>,
@@ -416,6 +426,18 @@ console.log("· /domains carries the same two columns, off its service");
     "/domains keeps the same loading state — it is not a second vocabulary",
   );
   check(nothing.text !== d.text, "…and it does not render identically to the answered screen");
+
+  // On a phone the same facts arrive as cards, not as a table whose columns
+  // ran off the screen.
+  const phone = await at("/domains", "full", phoneTheme);
+  const cards = phone.html.match(/data-domain-card="[^"]+"/g) ?? [];
+  const deskRows = (d.html.match(/<tr/g) ?? []).length;
+  check(cards.length > 0, `a phone gets domain cards (got ${cards.length})`);
+  check(!/<table/.test(phone.html), "…and no table");
+  check(["Int DNS", "Ext DNS", "Proxy", "HTTPS"].every((l) => phone.text.includes(l)), "…whose status dots are labelled");
+  check(phone.text.includes("acme-co") && phone.text.includes("prod"), "…and which keep the service's project and rung");
+  check(phone.text.includes("hz lists no service for this domain"), "…and the no-service line");
+  check(!/data-domain-card=/.test(d.html) && deskRows > 0, "the desktop list is still the table");
 }
 
 // ---------------------------------------------------------------------------

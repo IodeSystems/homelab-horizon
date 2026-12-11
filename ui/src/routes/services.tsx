@@ -44,6 +44,8 @@ import {
   Typography,
   MenuItem,
   InputAdornment,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
@@ -1808,6 +1810,7 @@ function ServiceRow({
   onEdit,
   onDelete,
   onAssign,
+  layout = "row",
 }: {
   service: Service;
   projectIndex: ProjectIndex;
@@ -1816,6 +1819,9 @@ function ServiceRow({
   onEdit: (svc: Service) => void;
   onDelete: (name: string) => void;
   onAssign: (svc: Service) => void;
+  /** "card" below `md`: eight columns do not fit a phone, and a sideways
+   *  scroll hid every status column behind the name. */
+  layout?: "row" | "card";
 }) {
   const [open, setOpen] = useState(false);
   const [integrationOpen, setIntegrationOpen] = useState(false);
@@ -2073,6 +2079,78 @@ function ServiceRow({
       </Box>
     </>
   );
+
+  if (layout === "card") {
+    const placement = readPlacement(service.project, service.environment, assignIndex);
+    return (
+      <Paper data-service-card={service.name} id={`service-${service.name}`} sx={{ p: 1.75 }}>
+        <Box
+          onClick={() => setOpen(!open)}
+          sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }}
+        >
+          <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+            {service.name}
+          </Typography>
+          <IconButton size="small" aria-label={open ? `Hide ${service.name} details` : `Show ${service.name} details`}>
+            {open ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
+          </IconButton>
+        </Box>
+        {/* The three status columns, labelled: on a card there is no header
+            row to say which dot is which. */}
+        <Box sx={{ display: "flex", gap: 2, mt: 0.5, flexWrap: "wrap" }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <StatusDot configured={hasIntDNS} detected={service.status.internalDNSUp} />
+            <Typography variant="caption" color="text.secondary">Int DNS</Typography>
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <StatusDot configured={hasExtDNS} detected={service.status.externalDNSUp} />
+            <Typography variant="caption" color="text.secondary">Ext DNS</Typography>
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <StatusDot
+              configured={hasProxy}
+              detected={service.status.proxyUp}
+              indeterminate={proxyIndeterminate}
+              title={proxyIndeterminate ? service.status.proxyError || "No health check configured" : undefined}
+            />
+            <Typography variant="caption" color="text.secondary">Proxy</Typography>
+          </Box>
+        </Box>
+        {service.domains.length > 0 ? <Box sx={{ mt: 1.25 }}>{domainChips}</Box> : null}
+        <Box
+          sx={{
+            mt: 1.5,
+            pt: 1.5,
+            borderTop: 1,
+            borderColor: "divider",
+            display: "grid",
+            gridTemplateColumns: "auto 1fr",
+            columnGap: 2,
+            rowGap: 1,
+            alignItems: "start",
+          }}
+        >
+          <Typography variant="caption" color="text.secondary" sx={{ pt: 0.25 }}>
+            {PROJECT_COLUMN_LABEL}
+          </Typography>
+          <LocationCell index={projectIndex} project={service.project} />
+          <Typography variant="caption" color="text.secondary" sx={{ pt: 0.25 }}>
+            {PLACEMENT_COLUMN_LABEL}
+          </Typography>
+          <RungCell reading={placement} onAssign={() => onAssign(service)} />
+        </Box>
+        <Collapse in={open} timeout="auto" unmountOnExit>
+          {details}
+        </Collapse>
+        <IntegrationDialog
+          serviceName={service.name}
+          open={integrationOpen}
+          onClose={() => setIntegrationOpen(false)}
+        />
+      </Paper>
+    );
+  }
+
   return (
     <>
       <TableRow
@@ -2202,6 +2280,8 @@ export function AddServiceDialog({
 }
 
 function ServicesPage() {
+  // Below `md` the list is cards: eight columns do not fit a phone.
+  const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
   const { q } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data, isLoading, error } = useServices();
@@ -2405,6 +2485,29 @@ function ServicesPage() {
         noun="service"
         count={filtered.filter((s) => isPlainGlobal(readPlacement(s.project, s.environment, assignIndex))).length}
       />
+      {isPhone ? (
+        <Stack spacing={1.25} data-service-cards>
+          {filtered.length === 0 ? (
+            <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+              {services.length === 0 ? "No services configured." : "No matching services."}
+            </Typography>
+          ) : (
+            filtered.map((svc) => (
+              <ServiceRow
+                key={svc.name}
+                layout="card"
+                service={svc}
+                projectIndex={projectIndex}
+                assignIndex={assignIndex}
+                zones={zones}
+                onEdit={setEditTarget}
+                onDelete={setDeleteTarget}
+                onAssign={setAssignTarget}
+              />
+            ))
+          )}
+        </Stack>
+      ) : (
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -2445,6 +2548,7 @@ function ServicesPage() {
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       <IntegrationDialog
         serviceName={created ?? ""}
