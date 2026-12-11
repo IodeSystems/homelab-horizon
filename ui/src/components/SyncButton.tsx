@@ -1,24 +1,16 @@
-import { Badge, Box, Button, CircularProgress, Tooltip } from "@mui/material";
+import { Box, Button, CircularProgress, Tooltip } from "@mui/material";
 import SyncIcon from "@mui/icons-material/Sync";
-// From @mui/material, which re-exports it: @mui/system was never a declared
-// dependency here and only resolved because npm's flat node_modules hoisted it.
-// pnpm's strict linking turned that phantom into a compile error, which is the
-// point of the migration.
-import { keyframes } from "@mui/material";
 import { useSyncContext } from "./SyncProvider";
 import { usePendingChanges } from "../api/hooks";
-import { accent, status } from "../theme";
 
-// Animated gradient that sweeps across the border ring when changes are pending.
-const flow = keyframes`
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
-`;
-
-// SyncButton is the single Sync control, in the app bar on every screen. When
-// the live config has diverged from the last sync it wraps the
-// button in a flowing gradient ring and badges the change count, so either
-// admin can see at a glance that a Sync is due.
+// SyncButton is the single Sync control, in the app bar on every screen.
+//
+// A Sync that is due is a CALL TO ACTION, not a warning: nothing is wrong, the
+// operator has unpublished changes. So the pending state is the solid accent
+// button with the count in its label ("Sync · 3"), visible from anywhere, and
+// the idle state is a plain outlined button. It used to be an animated amber
+// ring plus a warning-coloured badge, which read as an alarm on every screen
+// for as long as a change sat unsynced.
 export default function SyncButton() {
   const { startSync, isSyncing } = useSyncContext();
   const { data: pending } = usePendingChanges();
@@ -30,50 +22,38 @@ export default function SyncButton() {
     ? `${count} unsynced change${count === 1 ? "" : "s"} since last sync — Sync to publish DNS & certs`
     : "Sync all services";
 
-  const button = (
-    <Button
-      variant="outlined"
-      startIcon={isSyncing ? <CircularProgress size={16} /> : <SyncIcon />}
-      onClick={startSync}
-      disabled={isSyncing}
-      sx={
-        hasPending
-          ? {
-              bgcolor: "background.paper",
-              border: "none",
-              "&:hover": { border: "none", bgcolor: "background.paper" },
-            }
-          : undefined
-      }
-    >
-      {isSyncing ? "Syncing..." : "Sync"}
-    </Button>
-  );
-
   return (
     <Tooltip title={tip}>
-      <Badge
-        badgeContent={hasPending ? count : 0}
-        color="warning"
-        overlap="rectangular"
+      <Button
+        variant={hasPending ? "contained" : "outlined"}
+        color={hasPending ? "primary" : "inherit"}
+        startIcon={isSyncing ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />}
+        onClick={startSync}
+        disabled={isSyncing}
+        aria-label={hasPending ? `Sync, ${count} pending` : "Sync"}
+        sx={{ flexShrink: 0, ...(hasPending ? {} : { color: "text.secondary", borderColor: "divider" }) }}
       >
-        {hasPending ? (
+        {isSyncing ? "Syncing…" : "Sync"}
+        {hasPending && count > 0 ? (
           <Box
+            component="span"
+            data-sync-pending={count}
             sx={{
-              borderRadius: 1,
-              p: "2px",
-              background:
-                `linear-gradient(90deg,${status.warn},${accent},${status.warn})`,
-              backgroundSize: "200% 100%",
-              animation: `${flow} 2.5s linear infinite`,
+              ml: 1,
+              px: 0.75,
+              minWidth: 20,
+              borderRadius: 10,
+              fontSize: "0.75rem",
+              fontWeight: 700,
+              lineHeight: "20px",
+              textAlign: "center",
+              bgcolor: "rgba(0,0,0,0.22)",
             }}
           >
-            {button}
+            {count}
           </Box>
-        ) : (
-          button
-        )}
-      </Badge>
+        ) : null}
+      </Button>
     </Tooltip>
   );
 }

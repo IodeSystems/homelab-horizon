@@ -78,6 +78,43 @@ function formatRate(bps: number): string {
   return `${formatBytes(bps)}/s`;
 }
 
+/**
+ * A chart with no line yet: the plot area and a dashed baseline where the line
+ * will be, so a fresh page reads as "waiting for samples" rather than as a
+ * blank gap the height of a chart.
+ */
+function SparkPlaceholder({ height }: { height: number }) {
+  return (
+    <Box
+      data-spark-placeholder
+      sx={{
+        position: "relative",
+        width: "100%",
+        height,
+        borderRadius: 1,
+        bgcolor: "rgba(255,255,255,0.015)",
+        "&::after": {
+          content: '""',
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: "30%",
+          borderTop: "1px dashed",
+          borderColor: "divider",
+        },
+      }}
+    >
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ position: "absolute", left: 8, top: 4, fontSize: "0.7rem" }}
+      >
+        collecting samples…
+      </Typography>
+    </Box>
+  );
+}
+
 // Sparkline: small inline SVG. Auto-scales y to max in window (or override).
 function Sparkline({
   values,
@@ -98,11 +135,7 @@ function Sparkline({
   const h = height;
   if (values.length < 2) {
     return (
-      <Box sx={{ width: "100%", height, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <Typography variant="caption" color="text.secondary">
-          collecting…
-        </Typography>
-      </Box>
+      <SparkPlaceholder height={h} />
     );
   }
   const max = yMax ?? Math.max(1, ...values);
@@ -149,11 +182,7 @@ function TwoLineSpark({
   const len = Math.min(a.length, b.length);
   if (len < 2) {
     return (
-      <Box sx={{ width: "100%", height, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <Typography variant="caption" color="text.secondary">
-          collecting…
-        </Typography>
-      </Box>
+      <SparkPlaceholder height={h} />
     );
   }
   const max = Math.max(1, ...a.slice(-len), ...b.slice(-len));
