@@ -1829,6 +1829,250 @@ function ServiceRow({
   const proxyIndeterminate =
     hasProxy && !service.status.proxyUp && !service.proxy?.healthCheck;
 
+  const domainChips = (
+      <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+        {service.domains.map((d) => {
+          const cov = analyzeDomainCoverage(d, zones);
+          // Green iff a cert will actually be issued: SubZone coverage
+          // (explicit or absorbed by a wildcard) AND the zone has SSL
+          // turned on. A SubZone in an SSL-disabled zone is dead weight.
+          const sslOn =
+            !!cov &&
+            (cov.state === "explicit" || cov.state === "covered") &&
+            !!cov.zone?.sslEnabled;
+          return (
+            <Chip
+              key={d}
+              label={d}
+              size="small"
+              variant="outlined"
+              color={sslOn ? "success" : "default"}
+            />
+          );
+        })}
+      </Box>
+  );
+  // The expanded half, built once: the table row and the phone card both
+  // draw THIS, so the two layouts cannot drift apart.
+  const details = (
+    <>
+      <Box
+        sx={{
+          py: 2,
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+          gap: 2,
+        }}
+      >
+        {(hasIntDNS || hasExtDNS || service.status.internalDNSUp || service.status.externalDNSUp) && (
+          <DetailCard title="DNS">
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
+              <StatusDot configured={hasIntDNS} detected={service.status.internalDNSUp} />
+              <Typography variant="body2" sx={{ minWidth: 60 }}>Internal:</Typography>
+              {hasIntDNS ? (
+                <>
+                  <Typography variant="body2"><code>{service.internalDNS!.ip}</code></Typography>
+                  {service.status.internalDNSResolved && service.status.internalDNSResolved !== service.internalDNS!.ip ? (
+                    <Typography variant="body2" color="error.main">
+                      resolves to {service.status.internalDNSResolved}
+                    </Typography>
+                  ) : service.status.internalDNSUp ? (
+                    <Typography variant="body2" color="success.main">ok</Typography>
+                  ) : (
+                    <Typography variant="body2" color="error.main">not resolving</Typography>
+                  )}
+                </>
+              ) : service.status.internalDNSResolved ? (
+                <>
+                  <Typography variant="body2" color="text.secondary">unconfigured</Typography>
+                  <Typography variant="body2" color="warning.main">
+                    resolves to {service.status.internalDNSResolved}
+                  </Typography>
+                </>
+              ) : (
+                <Typography variant="body2" color="text.secondary">unconfigured</Typography>
+              )}
+            </Box>
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <StatusDot configured={hasExtDNS} detected={service.status.externalDNSUp} />
+              <Typography variant="body2" sx={{ minWidth: 60 }}>External:</Typography>
+              {hasExtDNS ? (
+                <>
+                  <Typography variant="body2"><code>{service.externalDNS!.ip || "auto"}</code></Typography>
+                  {service.status.externalDNSResolved ? (
+                    service.status.externalDNSResolved !== service.externalDNS!.ip && service.externalDNS!.ip ? (
+                      <Typography variant="body2" color="error.main">
+                        resolves to {service.status.externalDNSResolved}
+                      </Typography>
+                    ) : (
+                      <Typography variant="body2" color="success.main">
+                        {service.status.externalDNSResolved}
+                      </Typography>
+                    )
+                  ) : (
+                    <Typography variant="body2" color="error.main">not resolving</Typography>
+                  )}
+                </>
+              ) : service.status.externalDNSResolved ? (
+                <>
+                  <Typography variant="body2" color="text.secondary">unconfigured</Typography>
+                  <Typography variant="body2" color="warning.main">
+                    resolves to {service.status.externalDNSResolved}
+                  </Typography>
+                </>
+              ) : (
+                <Typography variant="body2" color="text.secondary">unconfigured</Typography>
+              )}
+            </Box>
+          </DetailCard>
+        )}
+        {hasProxy && (
+          <DetailCard title="HAProxy">
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
+              <StatusDot
+                configured={true}
+                detected={service.status.proxyUp}
+                indeterminate={proxyIndeterminate}
+              />
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {service.proxy!.self ? "Admin UI" : service.proxy!.staticRoot ? "Static folder" : hasDeploy ? "Current" : "Backend"}:
+              </Typography>
+              <Typography variant="body2"><code>{service.proxy!.self ? "this instance" : service.proxy!.staticRoot || service.proxy!.backend}</code></Typography>
+              {service.status.proxyState && (
+                <Chip
+                  label={service.status.proxyState}
+                  size="small"
+                  color={service.status.proxyState === "up" ? "success" : service.status.proxyState === "down" ? "error" : "warning"}
+                  variant="outlined"
+                />
+              )}
+            </Box>
+            {service.proxy!.servedBy && (
+              <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>Served by:</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  <code>{service.proxy!.servedBy}</code> (hz internal)
+                </Typography>
+              </Box>
+            )}
+            {hasDeploy && (
+              <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
+                <StatusDot configured={true} detected={service.status.proxyNextState === "up"} />
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>Next:</Typography>
+                <Typography variant="body2"><code>{service.proxy!.deploy!.nextBackend}</code></Typography>
+                {service.status.proxyNextState && (
+                  <Chip
+                    label={service.status.proxyNextState}
+                    size="small"
+                    color={service.status.proxyNextState === "up" ? "success" : service.status.proxyNextState === "down" ? "error" : "warning"}
+                    variant="outlined"
+                  />
+                )}
+                <Chip label={`current = slot ${service.proxy!.deploy!.activeSlot}`} size="small" variant="outlined" />
+                <Chip label={service.proxy!.deploy!.balance} size="small" variant="outlined" color="info" />
+              </Box>
+            )}
+            {service.status.proxyError && (
+              <Typography variant="body2" color="error.main" sx={{ mb: 0.5 }}>
+                {service.status.proxyError}
+              </Typography>
+            )}
+            {service.proxy!.healthCheck && (
+              <Typography variant="body2" color="text.secondary">
+                Health check: {service.proxy!.healthCheck.path}
+              </Typography>
+            )}
+            <Typography variant="body2" color="text.secondary">
+              {service.dormant
+                ? "Reserved slot"
+                : service.proxy!.internalOnly
+                  ? "Internal only"
+                  : "Public"}
+            </Typography>
+            {service.proxy!.timeouts && (
+              <Typography variant="body2" color="text.secondary">
+                Timeouts:{" "}
+                {[
+                  service.proxy!.timeouts.serverSeconds &&
+                    `server ${service.proxy!.timeouts.serverSeconds}s`,
+                  service.proxy!.timeouts.connectSeconds &&
+                    `connect ${service.proxy!.timeouts.connectSeconds}s`,
+                  service.proxy!.timeouts.tunnelSeconds &&
+                    `tunnel ${service.proxy!.timeouts.tunnelSeconds}s`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </Typography>
+            )}
+          </DetailCard>
+        )}
+        {(service.forwards?.length ?? 0) > 0 && (
+          <DetailCard title="Port forwards">
+            {service.forwards!.map((f) => (
+              <Box
+                key={`${f.proto}-${f.port}`}
+                sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5, flexWrap: "wrap" }}
+              >
+                <Chip label={f.proto} size="small" variant="outlined" />
+                <Typography variant="body2">
+                  <code>:{f.port}</code> → <code>{f.backend}</code>
+                </Typography>
+                {(f.name || f.description) && (
+                  <Typography variant="body2" color="text.secondary">
+                    {[f.name, f.description].filter(Boolean).join(" — ")}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+            <Typography variant="body2" color="text.secondary">
+              Gateway DNAT, applied by the iptables reconciler
+            </Typography>
+          </DetailCard>
+        )}
+        {!hasIntDNS && !hasExtDNS && !hasProxy && !(service.forwards?.length) && (
+          <Typography variant="body2" color="text.secondary">
+            No configuration details available.
+          </Typography>
+        )}
+      </Box>
+      <Box sx={{ display: "flex", gap: 1, pb: 2 }}>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<IntegrationInstructionsIcon />}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIntegrationOpen(true);
+          }}
+        >
+          Integration
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<EditIcon />}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(service);
+          }}
+        >
+          Edit
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          color="error"
+          startIcon={<DeleteIcon />}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(service.name);
+          }}
+        >
+          Delete
+        </Button>
+      </Box>
+    </>
+  );
   return (
     <>
       <TableRow
@@ -1862,27 +2106,7 @@ function ServiceRow({
           />
         </TableCell>
         <TableCell>
-          <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-            {service.domains.map((d) => {
-              const cov = analyzeDomainCoverage(d, zones);
-              // Green iff a cert will actually be issued: SubZone coverage
-              // (explicit or absorbed by a wildcard) AND the zone has SSL
-              // turned on. A SubZone in an SSL-disabled zone is dead weight.
-              const sslOn =
-                !!cov &&
-                (cov.state === "explicit" || cov.state === "covered") &&
-                !!cov.zone?.sslEnabled;
-              return (
-                <Chip
-                  key={d}
-                  label={d}
-                  size="small"
-                  variant="outlined"
-                  color={sslOn ? "success" : "default"}
-                />
-              );
-            })}
-          </Box>
+          {domainChips}
         </TableCell>
         <TableCell align="center">
           <StatusDot configured={hasIntDNS} detected={service.status.internalDNSUp} />
@@ -1906,221 +2130,7 @@ function ServiceRow({
       <TableRow>
         <TableCell sx={{ py: 0 }} colSpan={8}>
           <Collapse in={open} timeout="auto" unmountOnExit>
-            <Box
-              sx={{
-                py: 2,
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
-                gap: 2,
-              }}
-            >
-              {(hasIntDNS || hasExtDNS || service.status.internalDNSUp || service.status.externalDNSUp) && (
-                <DetailCard title="DNS">
-                  <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
-                    <StatusDot configured={hasIntDNS} detected={service.status.internalDNSUp} />
-                    <Typography variant="body2" sx={{ minWidth: 60 }}>Internal:</Typography>
-                    {hasIntDNS ? (
-                      <>
-                        <Typography variant="body2"><code>{service.internalDNS!.ip}</code></Typography>
-                        {service.status.internalDNSResolved && service.status.internalDNSResolved !== service.internalDNS!.ip ? (
-                          <Typography variant="body2" color="error.main">
-                            resolves to {service.status.internalDNSResolved}
-                          </Typography>
-                        ) : service.status.internalDNSUp ? (
-                          <Typography variant="body2" color="success.main">ok</Typography>
-                        ) : (
-                          <Typography variant="body2" color="error.main">not resolving</Typography>
-                        )}
-                      </>
-                    ) : service.status.internalDNSResolved ? (
-                      <>
-                        <Typography variant="body2" color="text.secondary">unconfigured</Typography>
-                        <Typography variant="body2" color="warning.main">
-                          resolves to {service.status.internalDNSResolved}
-                        </Typography>
-                      </>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">unconfigured</Typography>
-                    )}
-                  </Box>
-                  <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                    <StatusDot configured={hasExtDNS} detected={service.status.externalDNSUp} />
-                    <Typography variant="body2" sx={{ minWidth: 60 }}>External:</Typography>
-                    {hasExtDNS ? (
-                      <>
-                        <Typography variant="body2"><code>{service.externalDNS!.ip || "auto"}</code></Typography>
-                        {service.status.externalDNSResolved ? (
-                          service.status.externalDNSResolved !== service.externalDNS!.ip && service.externalDNS!.ip ? (
-                            <Typography variant="body2" color="error.main">
-                              resolves to {service.status.externalDNSResolved}
-                            </Typography>
-                          ) : (
-                            <Typography variant="body2" color="success.main">
-                              {service.status.externalDNSResolved}
-                            </Typography>
-                          )
-                        ) : (
-                          <Typography variant="body2" color="error.main">not resolving</Typography>
-                        )}
-                      </>
-                    ) : service.status.externalDNSResolved ? (
-                      <>
-                        <Typography variant="body2" color="text.secondary">unconfigured</Typography>
-                        <Typography variant="body2" color="warning.main">
-                          resolves to {service.status.externalDNSResolved}
-                        </Typography>
-                      </>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">unconfigured</Typography>
-                    )}
-                  </Box>
-                </DetailCard>
-              )}
-              {hasProxy && (
-                <DetailCard title="HAProxy">
-                  <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
-                    <StatusDot
-                      configured={true}
-                      detected={service.status.proxyUp}
-                      indeterminate={proxyIndeterminate}
-                    />
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {service.proxy!.self ? "Admin UI" : service.proxy!.staticRoot ? "Static folder" : hasDeploy ? "Current" : "Backend"}:
-                    </Typography>
-                    <Typography variant="body2"><code>{service.proxy!.self ? "this instance" : service.proxy!.staticRoot || service.proxy!.backend}</code></Typography>
-                    {service.status.proxyState && (
-                      <Chip
-                        label={service.status.proxyState}
-                        size="small"
-                        color={service.status.proxyState === "up" ? "success" : service.status.proxyState === "down" ? "error" : "warning"}
-                        variant="outlined"
-                      />
-                    )}
-                  </Box>
-                  {service.proxy!.servedBy && (
-                    <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Served by:</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        <code>{service.proxy!.servedBy}</code> (hz internal)
-                      </Typography>
-                    </Box>
-                  )}
-                  {hasDeploy && (
-                    <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5 }}>
-                      <StatusDot configured={true} detected={service.status.proxyNextState === "up"} />
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Next:</Typography>
-                      <Typography variant="body2"><code>{service.proxy!.deploy!.nextBackend}</code></Typography>
-                      {service.status.proxyNextState && (
-                        <Chip
-                          label={service.status.proxyNextState}
-                          size="small"
-                          color={service.status.proxyNextState === "up" ? "success" : service.status.proxyNextState === "down" ? "error" : "warning"}
-                          variant="outlined"
-                        />
-                      )}
-                      <Chip label={`current = slot ${service.proxy!.deploy!.activeSlot}`} size="small" variant="outlined" />
-                      <Chip label={service.proxy!.deploy!.balance} size="small" variant="outlined" color="info" />
-                    </Box>
-                  )}
-                  {service.status.proxyError && (
-                    <Typography variant="body2" color="error.main" sx={{ mb: 0.5 }}>
-                      {service.status.proxyError}
-                    </Typography>
-                  )}
-                  {service.proxy!.healthCheck && (
-                    <Typography variant="body2" color="text.secondary">
-                      Health check: {service.proxy!.healthCheck.path}
-                    </Typography>
-                  )}
-                  <Typography variant="body2" color="text.secondary">
-                    {service.dormant
-                      ? "Reserved slot"
-                      : service.proxy!.internalOnly
-                        ? "Internal only"
-                        : "Public"}
-                  </Typography>
-                  {service.proxy!.timeouts && (
-                    <Typography variant="body2" color="text.secondary">
-                      Timeouts:{" "}
-                      {[
-                        service.proxy!.timeouts.serverSeconds &&
-                          `server ${service.proxy!.timeouts.serverSeconds}s`,
-                        service.proxy!.timeouts.connectSeconds &&
-                          `connect ${service.proxy!.timeouts.connectSeconds}s`,
-                        service.proxy!.timeouts.tunnelSeconds &&
-                          `tunnel ${service.proxy!.timeouts.tunnelSeconds}s`,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </Typography>
-                  )}
-                </DetailCard>
-              )}
-              {(service.forwards?.length ?? 0) > 0 && (
-                <DetailCard title="Port forwards">
-                  {service.forwards!.map((f) => (
-                    <Box
-                      key={`${f.proto}-${f.port}`}
-                      sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.5, flexWrap: "wrap" }}
-                    >
-                      <Chip label={f.proto} size="small" variant="outlined" />
-                      <Typography variant="body2">
-                        <code>:{f.port}</code> → <code>{f.backend}</code>
-                      </Typography>
-                      {(f.name || f.description) && (
-                        <Typography variant="body2" color="text.secondary">
-                          {[f.name, f.description].filter(Boolean).join(" — ")}
-                        </Typography>
-                      )}
-                    </Box>
-                  ))}
-                  <Typography variant="body2" color="text.secondary">
-                    Gateway DNAT, applied by the iptables reconciler
-                  </Typography>
-                </DetailCard>
-              )}
-              {!hasIntDNS && !hasExtDNS && !hasProxy && !(service.forwards?.length) && (
-                <Typography variant="body2" color="text.secondary">
-                  No configuration details available.
-                </Typography>
-              )}
-            </Box>
-            <Box sx={{ display: "flex", gap: 1, pb: 2 }}>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<IntegrationInstructionsIcon />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIntegrationOpen(true);
-                }}
-              >
-                Integration
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<EditIcon />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEdit(service);
-                }}
-              >
-                Edit
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                color="error"
-                startIcon={<DeleteIcon />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(service.name);
-                }}
-              >
-                Delete
-              </Button>
-            </Box>
+            {details}
           </Collapse>
         </TableCell>
       </TableRow>
