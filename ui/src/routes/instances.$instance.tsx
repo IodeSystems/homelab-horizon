@@ -341,7 +341,7 @@ export function InstanceScreen({ name }: { name: string }) {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       <TabHeader
         title={row.name}
         action={row.self ? <Chip size="small" color="primary" variant="outlined" label="this" /> : undefined}

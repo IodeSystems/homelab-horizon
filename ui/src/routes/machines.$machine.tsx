@@ -409,7 +409,7 @@ function MachineProjectionScreen() {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       <ScreenHeading
         title={machine}
         blurb="What hz says this machine should look like, computed from hz's own records alone. Nothing here is a reading from the machine — no value on this page has an age, because none of them came from the box. Nothing here applies anything either: hz publishes and the agent collects on its own poll."

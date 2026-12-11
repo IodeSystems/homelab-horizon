@@ -178,7 +178,7 @@ function DriftScreen() {
   const summary = summariseFleet(machines);
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       <Typography variant="h4" sx={{ fontWeight: 700 }}>
         Drift
       </Typography>

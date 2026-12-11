@@ -215,7 +215,7 @@ function MachinesScreen() {
   const instances: InstanceVersion[] | null = source.known ? source.instances : null;
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       <ScreenHeading
         title="Machines"
         blurb="Every box hz declares, who owns it, its segment memberships, and the instances placed on it. Owner is responsibility, not placement: a machine still carries no environment — an instance's four-part address carries that, and one machine routinely hosts instances from two projects regardless of who owns it."
