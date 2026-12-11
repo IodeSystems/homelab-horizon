@@ -292,11 +292,19 @@ console.log("· /services renders BOTH halves of a placement, per row");
   );
   // The CHIP's own words, not the caption's. Blanking the chip and leaving the
   // caption alone still reads as a filled row at a glance, which is the shape
-  // of the failure: a cell that looks populated and says nothing.
-  check(
-    s.text.includes("global"),
-    "the unassigned row's rung chip carries words, never an empty chip",
-  );
+  // of the failure: a cell that looks populated and says nothing. (This used to
+  // test for "global", which the Project column satisfied on its own.)
+  {
+    const cell = renderNode(<RungCell reading={readPlacement("", "", READY)} onAssign={() => {}} />);
+    check(
+      cell.text.includes("no rung"),
+      "the unassigned row's rung chip carries words, never an empty chip",
+    );
+    check(
+      !cell.text.toLowerCase().includes("global"),
+      "…and they are the rung's words — the Project column already says global",
+    );
+  }
   check(
     s.text.includes("declares no environment") || s.text.includes("on no rung"),
     "…and explains why that is fine",

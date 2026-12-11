@@ -251,7 +251,10 @@ export function readPlacement(
       state: "unassigned",
       project: "",
       rung: e,
-      rungLabel: orphanRung ? `names the rung "${e}" with no project` : "global",
+      // "no rung", not "global": the Project column beside this cell already
+      // says global. Two columns, two facts — the rung fact is that there is
+      // none, which is also how a project-only row says it.
+      rungLabel: orphanRung ? `names the rung "${e}" with no project` : "no rung",
       meaning: orphanRung
         ? `This service names the rung "${e}" and no project. An environment name is unique per project, so that rung resolves against nothing — assign it a project, or clear the rung.`
         : "This service names no project at all. That is explicitly legal and permanent — every service in a config that predates the tree is in that state — and it is why the flat list exists: a project-scoped screen structurally cannot render it. Assign it whenever you want it on the tree.",

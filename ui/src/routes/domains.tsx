@@ -218,10 +218,12 @@ function DomainRow({
               onAssign={onAssign}
             />
           ) : (
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              hz lists no service for this domain, and a domain has no project of its own — it is
-              scoped through the service that serves it. There is nothing here to assign until one
-              does.
+            <Typography
+              variant="caption"
+              sx={{ color: "text.secondary", fontStyle: "italic" }}
+              title="A domain has no project of its own — it is scoped through the service that serves it. There is nothing to assign until a service does."
+            >
+              hz lists no service for this domain — nothing here to assign.
             </Typography>
           )}
         </TableCell>
