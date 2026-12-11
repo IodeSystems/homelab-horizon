@@ -110,6 +110,15 @@ const theme = createTheme({
           MozOsxFontSmoothing: "grayscale",
         },
         "code, kbd, pre, samp": { fontFamily: fonts.mono, fontSize: "0.92em" },
+        // A bare router <Link> rendered the browser's default blue. Anything
+        // with its own colour (Button, MenuItem, a Link with style/sx) is a
+        // class and wins over this element rule.
+        a: {
+          color: "#a5b4fc",
+          textDecorationColor: alpha("#a5b4fc", 0.4),
+          textUnderlineOffset: "2px",
+        },
+        "a:hover": { textDecorationColor: "#a5b4fc" },
         "::selection": { backgroundColor: alpha(accent, 0.35) },
         // Thin, dark scrollbars: the default light-grey gutter is the single
         // loudest thing on a dark page under Linux and Windows.
@@ -278,7 +287,15 @@ const theme = createTheme({
       },
     },
     MuiTabs: {
-      styleOverrides: { indicator: { height: 2, borderRadius: 2 } },
+      // Scrollable by default, with arrows on touch screens too. The standard
+      // variant CLIPS: on a phone the Services filter tabs past "Internal" were
+      // not just hidden but unreachable, and Settings' arrows were suppressed
+      // on mobile, leaving a cut-off word as the only hint there was more.
+      defaultProps: { variant: "scrollable", scrollButtons: "auto", allowScrollButtonsMobile: true },
+      styleOverrides: {
+        indicator: { height: 2, borderRadius: 2 },
+        scrollButtons: { width: 32, "&.Mui-disabled": { opacity: 0.25 } },
+      },
     },
     MuiTab: {
       styleOverrides: { root: { textTransform: "none", fontWeight: 550, minHeight: 40 } },

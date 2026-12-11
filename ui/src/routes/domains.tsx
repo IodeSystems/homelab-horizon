@@ -708,7 +708,18 @@ function DomainsPage() {
           <Box component="ul" sx={{ m: 0, pl: 2 }}>
             {data.sslGaps.map((gap) => (
               <li key={gap.domain}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, my: 0.5 }}>
+                {/* Text and button side by side where there is room; on a
+                    phone the button drops under its text instead of squeezing
+                    the sentence into a column beside it. */}
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexDirection: { xs: "column", sm: "row" },
+                    alignItems: { xs: "flex-start", sm: "center" },
+                    gap: { xs: 0.5, sm: 1 },
+                    my: { xs: 1, sm: 0.5 },
+                  }}
+                >
                   <Typography variant="body2">
                     {gap.display} &mdash; {gap.reason}
                   </Typography>

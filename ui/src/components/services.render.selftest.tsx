@@ -125,6 +125,17 @@ console.log("services — on a phone, rows are cards");
   check(phone.text.includes("Assign to a project") || phone.text.includes("Change project or rung"), "…and keeps the assign control");
   const desk = await at("/services");
   check(!/data-service-card=/.test(desk.html) && /<table/.test(desk.html), "the desktop list is still the table");
+  // The filter tabs outrun a phone. The standard MUI variant CLIPS them —
+  // "External" and "Proxy" were unreachable — so they must be scrollable.
+  // THE FILTER TABS' OWN root: the scope bar above them was always
+  // scrollable, so a page-wide match passes with the fix removed.
+  {
+    const at = phone.html.indexOf(">All (");
+    const root = phone.html.lastIndexOf("MuiTabs-root", at);
+    const filterTabs = at > 0 && root > 0 ? phone.html.slice(root, at) : "";
+    check(filterTabs !== "", "the filter tabs are found");
+    check(filterTabs.includes("MuiTabs-scrollableX"), "the filter tabs scroll rather than clip");
+  }
   const none = await at("/services?q=nothing-matches", phoneTheme);
   check(none.text.includes("No matching services."), "a phone filter that matches nothing says so");
 }
