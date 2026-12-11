@@ -4,9 +4,10 @@ import { useEnvironments, useProjects } from "../api/hooks";
 import { matchesServiceQuery, parseQueryParam } from "../components/serviceFilter.ts";
 import { buildProjectIndex, type ProjectIndex } from "../components/model/projectRoutes.ts";
 import { LocationCell, PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
-import { AssignDialog, RungCell } from "../components/model/AssignBits";
+import { AssignDialog, GlobalRowsNote, RungCell } from "../components/model/AssignBits";
 import {
   buildAssignIndex,
+  isPlainGlobal,
   readPlacement,
   readState,
   worstState,
@@ -2390,6 +2391,10 @@ function ServicesPage() {
         <Tab label={`Proxy (${counts.proxy})`} value="proxy" />
       </Tabs>
 
+      <GlobalRowsNote
+        noun="service"
+        count={filtered.filter((s) => isPlainGlobal(readPlacement(s.project, s.environment, assignIndex))).length}
+      />
       <TableContainer component={Paper}>
         <Table>
           <TableHead>

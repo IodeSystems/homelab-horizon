@@ -42,7 +42,7 @@ import type {
   ServiceResp,
 } from "../../api/generated-types";
 import { routeTree } from "../../routeTree.gen";
-import { AssignPanel, RungCell } from "./AssignBits";
+import { AssignPanel, GlobalRowsNote, RungCell } from "./AssignBits";
 import { buildAssignIndex, readPlacement } from "./assign.ts";
 
 let failures = 0;
@@ -616,6 +616,27 @@ console.log("· a cell says which half is missing, and stays actionable");
     /<button[^>]*\sdisabled/.test(waiting.html),
     "…which is a real distinction: the waiting row's BUTTON carries the attribute",
   );
+
+  // The plain-global paragraph is the same on every such row: said once above
+  // the list, kept on the row as a tooltip, never repeated inline.
+  const globalMeaning = readPlacement("", "", READY).meaning;
+  check(!unassigned.text.includes(globalMeaning), "a plain-global row does not repeat the global paragraph inline");
+  check(
+    unassigned.html.includes(`title="${globalMeaning.replace(/'/g, "&#x27;")}"`) ||
+      unassigned.html.includes("title=\"This service names no project at all."),
+    "…but keeps it as the chip's tooltip",
+  );
+  // An orphan rung is a fault specific to its row: its explanation stays inline.
+  const orphan = renderNode(<RungCell reading={readPlacement("", "prod", READY)} onAssign={() => {}} />);
+  check(orphan.text.includes("resolves against nothing"), "an orphan rung still explains itself inline");
+  check(waiting.text.includes("not yet known"), "…and so does a row hz cannot answer for yet");
+
+  const note = renderNode(<GlobalRowsNote count={3} noun="service" />);
+  check(note.text.includes("3 services are global"), "the list says how many rows are global, once");
+  const one = renderNode(<GlobalRowsNote count={1} noun="service" />);
+  check(one.text.includes("1 service is global"), "…in the singular when it is one");
+  const none = renderNode(<GlobalRowsNote count={0} noun="service" />);
+  check(!none.html.includes("data-global-rows-note"), "…and says nothing when no row is global");
 
   // Rendered without an onAssign: read-only, and still complete.
   const readOnly = renderNode(<RungCell reading={readPlacement("storefront", "prod", READY)} />);

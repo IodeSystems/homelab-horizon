@@ -41,6 +41,7 @@ import {
   assignConsequence,
   checkAssignment,
   declaredRungs,
+  isPlainGlobal,
   placementLabel,
   readAssignRefusal,
   samePlacement,
@@ -75,6 +76,9 @@ export function RungCell({
   /** Omitted on screens where the row is not the thing being assigned. */
   onAssign?: () => void;
 }) {
+  // The plain-global paragraph is identical on every such row; the screen says
+  // it once (GlobalRowsNote) and the chip keeps it as a tooltip.
+  const plain = isPlainGlobal(reading);
   return (
     <Box>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
@@ -83,11 +87,14 @@ export function RungCell({
           tone={reading.tone}
           hatched={reading.state === "loading" || reading.state === "unreadable"}
           dashed={reading.state === "unassigned" || reading.state === "project-only"}
+          title={plain ? reading.meaning : undefined}
         />
       </Box>
-      <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.25 }}>
-        {reading.meaning}
-      </Typography>
+      {plain ? null : (
+        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.25 }}>
+          {reading.meaning}
+        </Typography>
+      )}
       {onAssign ? (
         <>
           <Button
@@ -114,6 +121,31 @@ export function RungCell({
         </>
       ) : null}
     </Box>
+  );
+}
+
+/**
+ * What "global" means, said once above a flat list instead of under every row.
+ *
+ * Renders nothing when no row is plain-global, so a fully-placed list carries
+ * no explanation of a state it does not show.
+ */
+export function GlobalRowsNote({ count, noun }: { count: number; noun: string }) {
+  if (count === 0) return null;
+  return (
+    <Typography
+      data-global-rows-note
+      variant="body2"
+      sx={{ color: "text.secondary", mb: 1.5, maxWidth: 900 }}
+    >
+      <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
+        {count} {noun}
+        {count === 1 ? " is" : "s are"} global
+      </Box>{" "}
+      — {count === 1 ? "it names" : "they name"} no project. That is legal and permanent: every
+      service from before the project tree is global, and this flat list is the one screen that
+      can show it. Assign one whenever you want it on the tree.
+    </Typography>
   );
 }
 

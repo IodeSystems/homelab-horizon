@@ -55,16 +55,20 @@ export function ToneChip({
   tone,
   hatched = false,
   dashed = false,
+  title,
 }: {
   label: string;
   tone: Tone;
   hatched?: boolean;
   dashed?: boolean;
+  /** Native tooltip: for an explanation the row does not need inline. */
+  title?: string;
 }) {
   return (
     <Chip
       size="small"
       label={label}
+      title={title}
       sx={{
         fontWeight: 700,
         textTransform: "uppercase",

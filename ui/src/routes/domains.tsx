@@ -2,9 +2,10 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { buildProjectIndex, type ProjectIndex } from "../components/model/projectRoutes.ts";
 import { LocationCell, PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
-import { AssignDialog, RungCell } from "../components/model/AssignBits";
+import { AssignDialog, GlobalRowsNote, RungCell } from "../components/model/AssignBits";
 import {
   buildAssignIndex,
+  isPlainGlobal,
   readPlacement,
   readState,
   worstState,
@@ -621,6 +622,20 @@ function DomainsPage() {
         </Alert>
       )}
 
+      <GlobalRowsNote
+        noun="service"
+        count={
+          new Set(
+            data.domains
+              .filter((d) => d.hasService && d.serviceName)
+              .filter((d) => {
+                const at = placementOf.get(d.serviceName);
+                return isPlainGlobal(readPlacement(at?.project, at?.environment, assignIndex));
+              })
+              .map((d) => d.serviceName),
+          ).size
+        }
+      />
       {(() => {
         // Group domains by zone and sort canonically within each group.
         // Canonical sort: split on ".", reverse to get TLD-first, then

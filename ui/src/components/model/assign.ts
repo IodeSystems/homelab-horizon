@@ -335,6 +335,20 @@ export function readPlacement(
   };
 }
 
+/**
+ * The ordinary unassigned row: no project, no rung, nothing wrong.
+ *
+ * Every service in a config that predates the project tree reads this way, so
+ * on a flat list it is often most rows. Its `meaning` is the same paragraph for
+ * each of them; the screen says it ONCE (`GlobalRowsNote`) and the row keeps it
+ * as a tooltip. Every other state is specific to its row and stays inline —
+ * an orphan rung is a fault, and "checking the tree…" must explain itself
+ * where it is drawn.
+ */
+export function isPlainGlobal(r: PlacementReading): boolean {
+  return r.state === "unassigned" && r.rung === "";
+}
+
 // ---------------------------------------------------------------------------
 // What a save would do, said out loud before it happens
 // ---------------------------------------------------------------------------
