@@ -64,3 +64,4 @@ ui/.rendercheck-zonerecords
 ui/.rendercheck-derivednames
 ui/.rendercheck-invite
 ui/.rendercheck-mfa
+ui/.rendercheck-account

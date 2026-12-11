@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { Alert, Box, Card, CardContent, Chip, Typography } from "@mui/material";
 import { useAuthStatus } from "../api/auth";
+import LoginPage from "../components/LoginPage";
 import AccountSecurity from "../components/AccountSecurity";
 import AccountTokens from "../components/AccountTokens";
 import AccountPeers from "../components/AccountPeers";
@@ -13,11 +14,19 @@ import AccountPeers from "../components/AccountPeers";
 // page about administering everyone else.
 function AccountPage() {
   const { data } = useAuthStatus();
+  const { signin } = Route.useSearch();
 
   // The shared admin token and a VPN admin peer authenticate but do not name a
-  // person, so there is no account to show settings for. Say which one it is
-  // rather than rendering empty cards.
+  // person, so there is no account to show settings for. Say which one it is,
+  // and offer the normal login form inline: signing in as a person here does
+  // not disturb the VPN-admin/shared-token authentication — a named account
+  // simply outranks it for the session, which is what auth status already
+  // reports — so person-scoped settings (password, second factors, API
+  // tokens, devices) become reachable without leaving this path.
   if (data && data.authenticated && !data.username) {
+    if (signin === "person") {
+      return <LoginPage embedded />;
+    }
     return (
       <Box>
         <Typography variant="h5" sx={{ mb: 3, fontWeight: 600 }}>
@@ -28,6 +37,20 @@ function AccountPage() {
           {data.method === "vpn" ? "an admin VPN peer" : "the shared admin token"},
           which is not tied to a person. Sign in with an account to manage a
           password, second factors, API tokens and devices.
+          <Box sx={{ mt: 1.5 }}>
+            <Link
+              to="/account"
+              search={{ signin: "person" }}
+              style={{
+                display: "inline-block",
+                marginTop: 12,
+                fontWeight: 600,
+                color: "inherit",
+              }}
+            >
+              Sign in as a person
+            </Link>
+          </Box>
         </Alert>
       </Box>
     );
@@ -64,4 +87,7 @@ function AccountPage() {
 
 export const Route = createFileRoute("/account")({
   component: AccountPage,
+  validateSearch: (search: Record<string, unknown>): { signin?: string } => ({
+    signin: typeof search.signin === "string" ? search.signin : undefined,
+  }),
 });

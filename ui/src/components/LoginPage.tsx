@@ -18,7 +18,11 @@ import {
   useLoginChangePassword,
 } from "../api/auth";
 
-export default function LoginPage() {
+// `embedded` renders the same form without the full-viewport centring chrome:
+// the Account page offers this form inline for a session that authenticated as
+// a VPN admin peer (or the shared admin token) and is not tied to a person, so
+// the person can sign in without leaving the page they are already on.
+export default function LoginPage({ embedded = false }: { embedded?: boolean } = {}) {
   const status = useAuthStatus();
   const login = useLogin();
   const createUser = useCreateUser();
@@ -48,7 +52,12 @@ export default function LoginPage() {
 
   // A failed SSO round trip comes back as a redirect carrying the reason,
   // because the browser is mid-navigation and cannot be handed JSON.
-  const ssoError = new URLSearchParams(window.location.search).get("sso_error");
+  // Guarded so the component can be rendered under react-dom/server (the
+  // account render selftest renders this form inline on the Account page).
+  const ssoError =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("sso_error")
+      : null;
 
   const needsBootstrap = status.data?.needsBootstrap === true;
   const usersAvailable = status.data?.usersAvailable !== false;
@@ -109,13 +118,17 @@ export default function LoginPage() {
 
   return (
     <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        bgcolor: "background.default",
-      }}
+      sx={
+        embedded
+          ? { maxWidth: 400 }
+          : {
+              minHeight: "100vh",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              bgcolor: "background.default",
+            }
+      }
     >
       <Paper sx={{ p: 4, maxWidth: 400, width: "100%", mx: 2 }}>
         <Typography variant="h5" sx={{ mb: 1, fontWeight: 600 }}>
