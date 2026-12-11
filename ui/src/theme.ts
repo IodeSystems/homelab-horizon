@@ -155,6 +155,11 @@ const theme = createTheme({
         },
       },
     },
+    MuiCardContent: {
+      styleOverrides: {
+        root: ({ theme }) => ({ [theme.breakpoints.down("sm")]: { padding: 14, "&:last-child": { paddingBottom: 16 } } }),
+      },
+    },
     MuiDialogTitle: { styleOverrides: { root: { fontSize: "1.0625rem", fontWeight: 620 } } },
     MuiDrawer: {
       styleOverrides: { paper: { backgroundColor: surface.paper, borderColor: surface.border } },
@@ -244,7 +249,9 @@ const theme = createTheme({
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: { borderRadius: 6 },
+        // A label never wraps: "Port / Map" on two lines is a broken button.
+        // A row that runs out of room wraps its BUTTONS instead.
+        root: { borderRadius: 6, whiteSpace: "nowrap" },
         outlined: { borderColor: surface.borderStrong },
       },
     },

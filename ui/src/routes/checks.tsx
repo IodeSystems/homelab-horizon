@@ -414,7 +414,7 @@ function ChecksPage() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 3 }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1.5, mb: 3 }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 600 }}>
             Health Checks

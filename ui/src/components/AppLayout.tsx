@@ -203,7 +203,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         component="main"
         sx={{
           flex: 1,
-          p: 3,
+          // 16px on a phone: 24px a side is an eighth of a 390px screen.
+          p: { xs: 2, md: 3 },
+          pt: { xs: 0, md: 3 },
           minWidth: 0,
         }}
       >
@@ -211,7 +213,33 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             its own line, then Menu and the wordmark under it — and on a phone a
             long account name pushed it further. Now the wordmark gives way
             (ellipsis) and the user button drops to its avatar below `sm`. */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2, flexWrap: "nowrap", minWidth: 0 }}>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            mb: 2,
+            flexWrap: "nowrap",
+            minWidth: 0,
+            // On a phone the bar stays put while the page scrolls: it is the
+            // only way to the drawer and to Sync, and a long page would
+            // otherwise bury both.
+            ...(isMobile
+              ? {
+                  position: "sticky",
+                  top: 0,
+                  zIndex: "appBar",
+                  mx: -2,
+                  px: 2,
+                  py: 1,
+                  bgcolor: "rgba(12,14,17,0.85)",
+                  backdropFilter: "blur(10px)",
+                  borderBottom: 1,
+                  borderColor: "divider",
+                }
+              : {}),
+          }}
+        >
           {isMobile ? (
             <>
               {/* LABELLED, not an icon alone. Below `md` this button is the
@@ -225,11 +253,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               >
                 Menu
               </Button>
+              {/* The wordmark only where it fits whole. On a phone it was
+                  "Homela…" squeezed between Menu and Sync; the drawer the Menu
+                  button opens carries it at the top. */}
               <Typography
                 variant="h6"
                 noWrap
                 onClick={() => navigate({ to: "/" })}
-                sx={{ fontWeight: 700, color: "text.primary", cursor: "pointer", minWidth: 0 }}
+                sx={{
+                  display: { xs: "none", sm: "block" },
+                  fontWeight: 700,
+                  color: "text.primary",
+                  cursor: "pointer",
+                  minWidth: 0,
+                }}
               >
                 Homelab Horizon
               </Typography>

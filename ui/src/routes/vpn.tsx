@@ -915,13 +915,15 @@ function VPNPage() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: "wrap",
+          gap: 1.5,
           mb: 3,
         }}
       >
         <Typography variant="h5" sx={{ fontWeight: 600 }}>
           VPN Peers
         </Typography>
-        <Box sx={{ display: "flex", gap: 1 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
           <Button
             variant="outlined"
             startIcon={<RefreshIcon />}
