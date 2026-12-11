@@ -35,7 +35,10 @@ export function toneColor(tone: Tone): string {
     case "fault":
       return "error.main";
     case "neutral":
-      return "info.main";
+      // Light grey, not blue: "true, and neither good nor bad" should not catch
+      // the eye. Colour is kept for fresh/late/fault; hatched stays the darker
+      // grey with the texture, which is what tells absent from neutral.
+      return "text.primary";
     case "hatched":
       return "text.secondary";
   }
