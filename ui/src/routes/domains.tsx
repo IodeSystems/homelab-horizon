@@ -170,6 +170,233 @@ function DomainRow({
 
   const anyPending = addSSL.isPending || removeSSL.isPending;
 
+  const nameBlock = (
+    <>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          {domain.domain}
+        </Typography>
+        {domain.isRedundant && (
+          <Chip label="redundant" size="small" color="warning" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
+        )}
+        {domain.absorbedDomains && domain.absorbedDomains.length > 0 && (
+          <Chip label={`covers ${domain.absorbedDomains.length}`} size="small" color="info" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
+        )}
+      </Box>
+      {domain.coveredBy && !domain.hasService && (
+        <Typography variant="caption" color="text.secondary">
+          covered by {domain.coveredBy}
+        </Typography>
+      )}
+    </>
+  );
+  const rungBlock = (
+    <>
+      {domain.hasService ? (
+        <RungCell
+          reading={readPlacement(project, environment, assignIndex)}
+          onAssign={onAssign}
+        />
+      ) : (
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", fontStyle: "italic" }}
+          title="A domain has no project of its own — it is scoped through the service that serves it. There is nothing to assign until a service does."
+        >
+          hz lists no service for this domain — nothing here to assign.
+        </Typography>
+      )}
+    </>
+  );
+  const intDNSDot = (
+    <>
+      <StatusDot
+        configured={domain.hasInternalDNS}
+        detected={!!domain.dnsmasqResolvedIP}
+        title={domain.hasInternalDNS
+          ? domain.dnsmasqResolvedIP ? `${domain.internalIP} → ${domain.dnsmasqResolvedIP}` : `${domain.internalIP} (not resolving)`
+          : domain.dnsmasqResolvedIP ? `Resolves to ${domain.dnsmasqResolvedIP} (not configured)` : undefined}
+      />
+    </>
+  );
+  const extDNSDot = (
+    <>
+      <StatusDot
+        configured={domain.hasExternalDNS}
+        detected={!!domain.remoteResolvedIP}
+        title={domain.hasExternalDNS
+          ? domain.remoteResolvedIP ? `${domain.externalIP} → ${domain.remoteResolvedIP}` : `${domain.externalIP} (not resolving)`
+          : domain.remoteResolvedIP ? `Resolves to ${domain.remoteResolvedIP} (not configured)` : undefined}
+      />
+    </>
+  );
+  const proxyDot = (
+    <>
+      <StatusDot configured={domain.hasProxy} detected={domain.hasProxy} />
+    </>
+  );
+  const httpsDot = (
+    <>
+      <StatusDot
+        configured={domain.hasSSLCoverage}
+        detected={domain.certExists}
+        title={domain.hasSSLCoverage
+          ? domain.certExists ? `Covered by ${domain.certDomain}` : `Covered by ${domain.certDomain} (no cert on disk)`
+          : domain.certExists ? "Cert exists but not in SubZones" : undefined}
+      />
+    </>
+  );
+  const removeSSLButton = (
+    <>
+      {!domain.hasService && domain.hasSSLCoverage && !(domain.absorbedDomains && domain.absorbedDomains.length > 0) && (
+        <IconButton
+          size="small"
+          color="error"
+          title="Remove SSL coverage"
+          onClick={(e) => { e.stopPropagation(); handleRemoveSSL(e); }}
+          disabled={anyPending}
+        >
+          <DeleteIcon fontSize="small" />
+        </IconButton>
+      )}
+    </>
+  );
+  // The expanded half, built once: the table row and the phone card both
+  // draw THIS, so the two layouts cannot drift apart.
+  const details = (
+    <>
+        <Box
+          sx={{
+            py: 2,
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+            gap: 2,
+          }}
+        >
+          <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
+              Zone
+            </Typography>
+            <Typography variant="body2">Zone: {domain.zoneName}</Typography>
+            <Typography variant="body2">Service: {domain.serviceName}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              Zone SSL: <StatusDot configured={domain.zoneHasSSL} detected={domain.zoneHasSSL} /> {domain.zoneHasSSL ? "Enabled" : "Disabled"}
+            </Typography>
+          </Paper>
+    
+          {domain.absorbedDomains && domain.absorbedDomains.length > 0 && (
+            <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
+                Covers ({domain.absorbedDomains.length} domains)
+              </Typography>
+              {domain.absorbedDomains.map((d) => (
+                <Box key={d.domain} sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.25 }}>
+                  <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.8rem" }}>
+                    {d.domain}
+                  </Typography>
+                  {d.service && (
+                    <Chip label={d.service} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 18 }} />
+                  )}
+                </Box>
+              ))}
+            </Paper>
+          )}
+    
+          <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
+              DNS Resolution
+            </Typography>
+            {domain.hasInternalDNS && (
+              <Typography variant="body2">Internal IP: {domain.internalIP}</Typography>
+            )}
+            {domain.hasExternalDNS && (
+              <Typography variant="body2">External IP: {domain.externalIP}</Typography>
+            )}
+            {domain.dnsmasqResolvedIP && (
+              <Typography variant="body2">
+                Dnsmasq: {domain.dnsmasqResolvedIP}{" "}
+                {domain.dnsmasqDNSMatch ? (
+                  <Chip label="match" size="small" color="success" sx={{ height: 18 }} />
+                ) : (
+                  <Chip label="mismatch" size="small" color="error" sx={{ height: 18 }} />
+                )}
+              </Typography>
+            )}
+            {domain.remoteResolvedIP && (
+              <Typography variant="body2">
+                Remote: {domain.remoteResolvedIP}{" "}
+                {domain.remoteDNSMatch ? (
+                  <Chip label="match" size="small" color="success" sx={{ height: 18 }} />
+                ) : (
+                  <Chip label="mismatch" size="small" color="error" sx={{ height: 18 }} />
+                )}
+              </Typography>
+            )}
+          </Paper>
+    
+          <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
+              SSL / Proxy
+            </Typography>
+            {domain.hasProxy && (
+              <>
+                <Typography variant="body2">Backend: {domain.proxyBackend}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {domain.internalOnly ? "Internal only" : "Public"}
+                </Typography>
+                {domain.hasHealthCheck && (
+                  <Typography variant="body2" color="text.secondary">
+                    Health: {domain.healthPath}
+                  </Typography>
+                )}
+              </>
+            )}
+            {domain.certExists && (
+              <>
+                <Typography variant="body2">Cert domain: {domain.certDomain}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Expires: {domain.certExpiry}
+                </Typography>
+              </>
+            )}
+            {!domain.hasProxy && !domain.certExists && (
+              <Typography variant="body2" color="text.secondary">
+                No proxy or SSL configured.
+              </Typography>
+            )}
+          </Paper>
+        </Box>
+    
+        {/* Action buttons */}
+        {(domain.canEnableHTTPS || (domain.hasSSLCoverage && !domain.hasService)) && (
+          <Box sx={{ display: "flex", gap: 1, pb: 2, flexWrap: "wrap" }}>
+            {domain.canEnableHTTPS && (
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={addSSL.isPending ? <CircularProgress size={16} /> : <HttpsIcon />}
+                onClick={handleAddSSL}
+                disabled={anyPending}
+              >
+                Add SSL ({domain.neededSubZoneDisplay})
+              </Button>
+            )}
+            {domain.hasSSLCoverage && !domain.hasService && !(domain.absorbedDomains && domain.absorbedDomains.length > 0) && (
+              <Button
+                size="small"
+                variant="outlined"
+                color="warning"
+                startIcon={removeSSL.isPending ? <CircularProgress size={16} /> : <HttpsIcon />}
+                onClick={handleRemoveSSL}
+                disabled={anyPending}
+              >
+                Remove SSL
+              </Button>
+            )}
+          </Box>
+        )}
+    </>
+  );
   return (
     <>
       <TableRow
@@ -183,22 +410,7 @@ function DomainRow({
           </IconButton>
         </TableCell>
         <TableCell>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {domain.domain}
-            </Typography>
-            {domain.isRedundant && (
-              <Chip label="redundant" size="small" color="warning" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
-            )}
-            {domain.absorbedDomains && domain.absorbedDomains.length > 0 && (
-              <Chip label={`covers ${domain.absorbedDomains.length}`} size="small" color="info" variant="outlined" sx={{ fontSize: "0.7rem", height: 20 }} />
-            )}
-          </Box>
-          {domain.coveredBy && !domain.hasService && (
-            <Typography variant="caption" color="text.secondary">
-              covered by {domain.coveredBy}
-            </Typography>
-          )}
+          {nameBlock}
         </TableCell>
         {/* A domain has no record of its own: it is Service.Domains, so it is
             scoped through the service that serves it. Uniqueness is
@@ -212,198 +424,28 @@ function DomainRow({
             absent for a domain hz lists no service for, and the cell says why
             rather than showing a control that would have nothing to write to. */}
         <TableCell sx={{ minWidth: 240 }}>
-          {domain.hasService ? (
-            <RungCell
-              reading={readPlacement(project, environment, assignIndex)}
-              onAssign={onAssign}
-            />
-          ) : (
-            <Typography
-              variant="caption"
-              sx={{ color: "text.secondary", fontStyle: "italic" }}
-              title="A domain has no project of its own — it is scoped through the service that serves it. There is nothing to assign until a service does."
-            >
-              hz lists no service for this domain — nothing here to assign.
-            </Typography>
-          )}
+          {rungBlock}
         </TableCell>
         <TableCell align="center">
-          <StatusDot
-            configured={domain.hasInternalDNS}
-            detected={!!domain.dnsmasqResolvedIP}
-            title={domain.hasInternalDNS
-              ? domain.dnsmasqResolvedIP ? `${domain.internalIP} → ${domain.dnsmasqResolvedIP}` : `${domain.internalIP} (not resolving)`
-              : domain.dnsmasqResolvedIP ? `Resolves to ${domain.dnsmasqResolvedIP} (not configured)` : undefined}
-          />
+          {intDNSDot}
         </TableCell>
         <TableCell align="center">
-          <StatusDot
-            configured={domain.hasExternalDNS}
-            detected={!!domain.remoteResolvedIP}
-            title={domain.hasExternalDNS
-              ? domain.remoteResolvedIP ? `${domain.externalIP} → ${domain.remoteResolvedIP}` : `${domain.externalIP} (not resolving)`
-              : domain.remoteResolvedIP ? `Resolves to ${domain.remoteResolvedIP} (not configured)` : undefined}
-          />
+          {extDNSDot}
         </TableCell>
         <TableCell align="center">
-          <StatusDot configured={domain.hasProxy} detected={domain.hasProxy} />
+          {proxyDot}
         </TableCell>
         <TableCell align="center">
-          <StatusDot
-            configured={domain.hasSSLCoverage}
-            detected={domain.certExists}
-            title={domain.hasSSLCoverage
-              ? domain.certExists ? `Covered by ${domain.certDomain}` : `Covered by ${domain.certDomain} (no cert on disk)`
-              : domain.certExists ? "Cert exists but not in SubZones" : undefined}
-          />
+          {httpsDot}
         </TableCell>
         <TableCell align="right" sx={{ p: 0.5 }}>
-          {!domain.hasService && domain.hasSSLCoverage && !(domain.absorbedDomains && domain.absorbedDomains.length > 0) && (
-            <IconButton
-              size="small"
-              color="error"
-              title="Remove SSL coverage"
-              onClick={(e) => { e.stopPropagation(); handleRemoveSSL(e); }}
-              disabled={anyPending}
-            >
-              <DeleteIcon fontSize="small" />
-            </IconButton>
-          )}
+          {removeSSLButton}
         </TableCell>
       </TableRow>
       <TableRow>
         <TableCell sx={{ py: 0 }} colSpan={9}>
           <Collapse in={open} timeout="auto" unmountOnExit>
-            <Box
-              sx={{
-                py: 2,
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
-                gap: 2,
-              }}
-            >
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
-                  Zone
-                </Typography>
-                <Typography variant="body2">Zone: {domain.zoneName}</Typography>
-                <Typography variant="body2">Service: {domain.serviceName}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Zone SSL: <StatusDot configured={domain.zoneHasSSL} detected={domain.zoneHasSSL} /> {domain.zoneHasSSL ? "Enabled" : "Disabled"}
-                </Typography>
-              </Paper>
-
-              {domain.absorbedDomains && domain.absorbedDomains.length > 0 && (
-                <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
-                    Covers ({domain.absorbedDomains.length} domains)
-                  </Typography>
-                  {domain.absorbedDomains.map((d) => (
-                    <Box key={d.domain} sx={{ display: "flex", gap: 1, alignItems: "center", mb: 0.25 }}>
-                      <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.8rem" }}>
-                        {d.domain}
-                      </Typography>
-                      {d.service && (
-                        <Chip label={d.service} size="small" variant="outlined" sx={{ fontSize: "0.7rem", height: 18 }} />
-                      )}
-                    </Box>
-                  ))}
-                </Paper>
-              )}
-
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
-                  DNS Resolution
-                </Typography>
-                {domain.hasInternalDNS && (
-                  <Typography variant="body2">Internal IP: {domain.internalIP}</Typography>
-                )}
-                {domain.hasExternalDNS && (
-                  <Typography variant="body2">External IP: {domain.externalIP}</Typography>
-                )}
-                {domain.dnsmasqResolvedIP && (
-                  <Typography variant="body2">
-                    Dnsmasq: {domain.dnsmasqResolvedIP}{" "}
-                    {domain.dnsmasqDNSMatch ? (
-                      <Chip label="match" size="small" color="success" sx={{ height: 18 }} />
-                    ) : (
-                      <Chip label="mismatch" size="small" color="error" sx={{ height: 18 }} />
-                    )}
-                  </Typography>
-                )}
-                {domain.remoteResolvedIP && (
-                  <Typography variant="body2">
-                    Remote: {domain.remoteResolvedIP}{" "}
-                    {domain.remoteDNSMatch ? (
-                      <Chip label="match" size="small" color="success" sx={{ height: 18 }} />
-                    ) : (
-                      <Chip label="mismatch" size="small" color="error" sx={{ height: 18 }} />
-                    )}
-                  </Typography>
-                )}
-              </Paper>
-
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
-                  SSL / Proxy
-                </Typography>
-                {domain.hasProxy && (
-                  <>
-                    <Typography variant="body2">Backend: {domain.proxyBackend}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {domain.internalOnly ? "Internal only" : "Public"}
-                    </Typography>
-                    {domain.hasHealthCheck && (
-                      <Typography variant="body2" color="text.secondary">
-                        Health: {domain.healthPath}
-                      </Typography>
-                    )}
-                  </>
-                )}
-                {domain.certExists && (
-                  <>
-                    <Typography variant="body2">Cert domain: {domain.certDomain}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Expires: {domain.certExpiry}
-                    </Typography>
-                  </>
-                )}
-                {!domain.hasProxy && !domain.certExists && (
-                  <Typography variant="body2" color="text.secondary">
-                    No proxy or SSL configured.
-                  </Typography>
-                )}
-              </Paper>
-            </Box>
-
-            {/* Action buttons */}
-            {(domain.canEnableHTTPS || (domain.hasSSLCoverage && !domain.hasService)) && (
-              <Box sx={{ display: "flex", gap: 1, pb: 2, flexWrap: "wrap" }}>
-                {domain.canEnableHTTPS && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={addSSL.isPending ? <CircularProgress size={16} /> : <HttpsIcon />}
-                    onClick={handleAddSSL}
-                    disabled={anyPending}
-                  >
-                    Add SSL ({domain.neededSubZoneDisplay})
-                  </Button>
-                )}
-                {domain.hasSSLCoverage && !domain.hasService && !(domain.absorbedDomains && domain.absorbedDomains.length > 0) && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="warning"
-                    startIcon={removeSSL.isPending ? <CircularProgress size={16} /> : <HttpsIcon />}
-                    onClick={handleRemoveSSL}
-                    disabled={anyPending}
-                  >
-                    Remove SSL
-                  </Button>
-                )}
-              </Box>
-            )}
+            {details}
           </Collapse>
         </TableCell>
       </TableRow>
