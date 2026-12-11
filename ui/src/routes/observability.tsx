@@ -54,6 +54,7 @@ import { setupInstallCommand } from "../components/observability/promSetup";
 import type { HostDecl, Exporter, ExporterTargetResp } from "../api/types";
 import { readRefusal, type RefusalReading } from "../components/hosts/hosts";
 import { RefusalNote } from "../components/hosts/HostBits";
+import { stackOnPhone } from "../components/stackTable";
 import { surface } from "../theme";
 
 // --- Labels editor (shared by host + exporter forms) ---
@@ -952,7 +953,7 @@ function HostsSection({
           Add Host
         </Button>
       </Box>
-      <TableContainer component={Paper}>
+      <TableContainer component={Paper} sx={stackOnPhone}>
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -993,7 +994,7 @@ function HostsSection({
                 );
                 return (
                   <TableRow key={row.ip} hover sx={{ opacity: excluded ? 0.6 : 1 }}>
-                    <TableCell>
+                    <TableCell data-label="IP">
                       <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
                         {row.ip}
                       </Typography>
@@ -1003,7 +1004,7 @@ function HostsSection({
                         </Typography>
                       ) : null}
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Source">
                       <Chip
                         label={row.declared ? "declared" : "derived"}
                         size="small"
@@ -1011,7 +1012,7 @@ function HostsSection({
                         variant="outlined"
                       />
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Name">
                       <Typography
                         variant="body2"
                         sx={{ fontWeight: row.declared ? 600 : 400 }}
@@ -1020,10 +1021,10 @@ function HostsSection({
                         {row.declared?.name ?? "—"}
                       </Typography>
                     </TableCell>
-                    <TableCell>
+                    <TableCell data-label="Labels">
                       <LabelChips labels={row.declared?.labels} />
                     </TableCell>
-                    <TableCell align="center">
+                    <TableCell align="center" data-label="Scrape">
                       {ex?.viaCidr ? (
                         <Tooltip title={`Excluded by CIDR ${ex.entry} — edit the list below`}>
                           <span>{toggle}</span>

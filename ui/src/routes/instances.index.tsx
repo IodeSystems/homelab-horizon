@@ -20,6 +20,7 @@
  * `NESTED_WAITS_ON`: greyed with a reason, never removed, and shrinking as
  * each piece lands.
  */
+import { stackOnPhone } from "../components/stackTable";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -138,7 +139,7 @@ export function InstancesScreen() {
   const source = readInstancesSource(query);
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box>
       <TabHeader title="Instances" action={<AddInstance />} />
 
       {source.state === "failed" ? (
@@ -154,7 +155,7 @@ export function InstancesScreen() {
       ) : source.rows.length === 0 ? (
         <EmptyRow text="hz listed no instances, not even itself." action={<AddInstance />} />
       ) : (
-        <TableContainer component={Paper}>
+        <TableContainer component={Paper} sx={stackOnPhone}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -173,7 +174,7 @@ export function InstancesScreen() {
                   sx={{ cursor: "pointer" }}
                   onClick={() => navigate({ to: "/instances/$instance", params: { instance: row.name } })}
                 >
-                  <TableCell>
+                  <TableCell data-label="Instance">
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <Link
                         to="/instances/$instance"
@@ -186,17 +187,17 @@ export function InstancesScreen() {
                       {row.self ? <Chip size="small" color="primary" variant="outlined" label="this" /> : null}
                     </Box>
                   </TableCell>
-                  <TableCell sx={{ fontFamily: "monospace" }}>
+                  <TableCell data-label="Address" sx={{ fontFamily: "monospace" }}>
                     {row.address || (
                       <Typography component="span" variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
                         not detected
                       </Typography>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label={PROJECT_COLUMN_LABEL}>
                     <LocationCell index={index} project={projectOf(row)} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label="Cluster">
                     <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>
                       {row.role}
                     </Typography>{" "}

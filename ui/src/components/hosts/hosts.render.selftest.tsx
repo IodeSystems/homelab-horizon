@@ -569,6 +569,18 @@ console.log("· an unscanned host does not render as a clean one");
   check(!/hz host adopt/.test(unscanned), "nothing can be adopted without an address");
 }
 
+console.log("· on a phone the table stacks, so every summary cell names its column");
+{
+  // stackOnPhone hides the header row below `md` and prints each cell's
+  // data-label beside its value. A cell without one would show a bare value
+  // with nothing saying what it is.
+  const r = render(<HostCard host={host({ occurrences: [], occurrencesKnown: true })} onMove={() => {}} />, client());
+  for (const label of ["Host", "Address", "Follows it", "Holds it as text"]) {
+    check(r.html.includes(`data-label="${label}"`), `the ${label} cell carries its column name`);
+  }
+  check(r.html.includes("data-stack-continues"), "…and a host's summary row is joined to its detail row");
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 if (failures > 0) {
   throw new Error(`${failures} host render check(s) failed`);

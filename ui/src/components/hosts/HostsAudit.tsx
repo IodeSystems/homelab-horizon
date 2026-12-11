@@ -23,6 +23,7 @@
  *   saying where it IS set. A reason in place of the control, never a silently
  *   removed one.
  */
+import { stackOnPhone } from "../stackTable";
 import { Fragment, useState } from "react";
 import {
   Alert,
@@ -178,8 +179,8 @@ function HostRows({ host, onMove }: { host: HostView; onMove: (h: HostView) => v
 
   return (
     <>
-      <TableRow sx={{ "& > td": { borderBottom: "none" } }}>
-        <TableCell>
+      <TableRow data-stack-continues sx={{ "& > td": { borderBottom: "none" } }}>
+        <TableCell data-label="Host">
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             <Typography sx={{ fontFamily: "monospace", fontWeight: 700 }}>{identity.title}</Typography>
             <ToneChip
@@ -190,7 +191,7 @@ function HostRows({ host, onMove }: { host: HostView; onMove: (h: HostView) => v
             />
           </Box>
         </TableCell>
-        <TableCell>
+        <TableCell data-label="Address">
           {host.addressable ? (
             <Typography sx={{ fontFamily: "monospace" }}>{host.ip}</Typography>
           ) : (
@@ -207,10 +208,10 @@ function HostRows({ host, onMove }: { host: HostView; onMove: (h: HostView) => v
         {/* Short counts here; the sentence is each count's title and the
             section chip below. A sentence-chip per column made the table wider
             than the page. */}
-        <TableCell sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }} title={dependants.headline}>
+        <TableCell data-label="Follows it" sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }} title={dependants.headline}>
           {host.references.length === 0 ? "none" : `${host.references.length} record${host.references.length === 1 ? "" : "s"}`}
         </TableCell>
-        <TableCell sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }} title={occurrences.headline}>
+        <TableCell data-label="Holds it as text" sx={{ fontFamily: "monospace", whiteSpace: "nowrap" }} title={occurrences.headline}>
           {occurrences.knowledge === "unscanned"
             ? "unknown"
             : host.occurrences.length === 0
@@ -259,7 +260,7 @@ function HostRows({ host, onMove }: { host: HostView; onMove: (h: HostView) => v
 /** The table on its own, so a render check can draw one host without a query. */
 export function HostsTable({ hosts, onMove }: { hosts: HostView[]; onMove: (h: HostView) => void }) {
   return (
-    <TableContainer component={Paper}>
+    <TableContainer component={Paper} sx={stackOnPhone}>
       <Table size="small">
         <TableHead>
           <TableRow>
