@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -18,6 +19,11 @@ import (
 // wg0.conf is touched: the API (which the console's `vpn add` calls), an
 // invite (made with the name, or redeemed with it), and a rename.
 func TestAPeerNameIsUniqueOnEveryAddPath(t *testing.T) {
+	// Every add path mints its key with `wg genkey`; without the binary on
+	// PATH the handler 500s for a reason that says nothing about uniqueness.
+	if _, err := exec.LookPath("wg"); err != nil {
+		t.Skip("wg not installed; peer add cannot generate a key")
+	}
 	s, wgPath := inviteServer(t)
 
 	add := func(name string) *httptest.ResponseRecorder {
