@@ -27,6 +27,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
@@ -1160,11 +1162,14 @@ function ExporterRow({
   targets,
   onEdit,
   onDelete,
+  layout = "row",
 }: {
   exp: Exporter;
   targets: ExporterTargetResp[];
   onEdit: (exp: Exporter) => void;
   onDelete: (job: string) => void;
+  /** "card" on a phone: the seven columns ran 750px wide. */
+  layout?: "row" | "card";
 }) {
   const [open, setOpen] = useState(false);
   const mode = effectiveMode(exp);
@@ -1186,7 +1191,10 @@ function ExporterRow({
     ) : (
       <Stack spacing={0.75}>
         {jobTargets.map((t, i) => (
-          <Box key={`${t.address}-${i}`} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+          <Box
+            key={`${t.address}-${i}`}
+            sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5 }}
+          >
             <Chip
               label={t.alive ? "up" : "down"}
               size="small"
@@ -1204,14 +1212,66 @@ function ExporterRow({
       </Stack>
     );
 
+  const toggle = (
+    <IconButton
+      size="small"
+      onClick={() => setOpen((o) => !o)}
+      aria-label={open ? `Hide ${exp.job} targets` : `Show ${exp.job} targets`}
+    >
+      {open ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
+    </IconButton>
+  );
+  const status =
+    jobTargets.length > 0 ? (
+      <Typography variant="caption" color="text.secondary">
+        {upCount}/{jobTargets.length} up
+      </Typography>
+    ) : null;
+  const actions = (
+    <>
+      <IconButton size="small" onClick={() => onEdit(exp)} aria-label={`Edit ${exp.job}`}>
+        <EditIcon fontSize="small" />
+      </IconButton>
+      <IconButton size="small" color="error" onClick={() => onDelete(exp.job)} aria-label={`Delete ${exp.job}`}>
+        <DeleteIcon fontSize="small" />
+      </IconButton>
+    </>
+  );
+
+  if (layout === "card") {
+    return (
+      <Paper data-exporter-card={exp.job} sx={{ px: 1.75, py: 1.25 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <ModeChip mode={mode} />
+          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", flex: 1 }}>
+            {exp.job}
+          </Typography>
+          {status}
+          {toggle}
+        </Box>
+        <Typography
+          variant="body2"
+          sx={{ mt: 0.75, overflowWrap: "anywhere", fontFamily: mode === "static" ? "monospace" : undefined }}
+        >
+          {modeSummary(exp)}
+        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", mt: 0.25 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+            scrapes {exp.path || "/metrics"}
+          </Typography>
+          {actions}
+        </Box>
+        <Collapse in={open} timeout="auto" unmountOnExit>
+          <Box sx={{ pt: 1, mt: 1, borderTop: 1, borderColor: "divider" }}>{targetList}</Box>
+        </Collapse>
+      </Paper>
+    );
+  }
+
   return (
     <>
       <TableRow hover sx={{ "& > *": { borderBottom: "unset" } }}>
-        <TableCell sx={{ width: 40, p: 1 }}>
-          <IconButton size="small" onClick={() => setOpen((o) => !o)}>
-            {open ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
-          </IconButton>
-        </TableCell>
+        <TableCell sx={{ width: 40, p: 1 }}>{toggle}</TableCell>
         <TableCell>
           <ModeChip mode={mode} />
         </TableCell>
@@ -1230,21 +1290,8 @@ function ExporterRow({
             {exp.path || "/metrics"}
           </Typography>
         </TableCell>
-        <TableCell>
-          {jobTargets.length > 0 && (
-            <Typography variant="caption" color="text.secondary">
-              {upCount}/{jobTargets.length} up
-            </Typography>
-          )}
-        </TableCell>
-        <TableCell align="right">
-          <IconButton size="small" onClick={() => onEdit(exp)}>
-            <EditIcon fontSize="small" />
-          </IconButton>
-          <IconButton size="small" color="error" onClick={() => onDelete(exp.job)}>
-            <DeleteIcon fontSize="small" />
-          </IconButton>
-        </TableCell>
+        <TableCell>{status}</TableCell>
+        <TableCell align="right">{actions}</TableCell>
       </TableRow>
       <TableRow>
         <TableCell sx={{ py: 0 }} colSpan={7}>
@@ -1276,9 +1323,19 @@ function ExportersSection({
   onReprobe: () => void;
   isReprobing: boolean;
 }) {
+  const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
   return (
     <Box sx={{ mb: 4 }}>
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.5 }}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 1.5,
+          mb: { xs: 1.5, sm: 0.5 },
+        }}
+      >
         <Typography variant="h6" sx={{ fontWeight: 600 }}>
           Exporters
         </Typography>
@@ -1302,36 +1359,59 @@ function ExportersSection({
         Status auto-refreshes every 60s. Down targets are still scraped — Prometheus owns up/down
         alerting.
       </Typography>
-      <TableContainer component={Paper}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell sx={{ width: 40 }} />
-              <TableCell>Mode</TableCell>
-              <TableCell>Job</TableCell>
-              <TableCell>Targets</TableCell>
-              <TableCell>Path</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell align="right">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {exporters.length === 0 ? (
+      {isPhone ? (
+        <Stack spacing={1} data-exporter-cards>
+          {exporters.length === 0 ? (
+            <Paper sx={{ py: 4, textAlign: "center" }}>
+              <Typography variant="body2" color="text.secondary">
+                No exporters configured.
+              </Typography>
+            </Paper>
+          ) : (
+            exporters.map((exp) => (
+              <ExporterRow
+                key={exp.job}
+                exp={exp}
+                targets={targets}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                layout="card"
+              />
+            ))
+          )}
+        </Stack>
+      ) : (
+        <TableContainer component={Paper}>
+          <Table size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={7} align="center">
-                  <Typography variant="body2" color="text.secondary" sx={{ py: 4 }}>
-                    No exporters configured.
-                  </Typography>
-                </TableCell>
+                <TableCell sx={{ width: 40 }} />
+                <TableCell>Mode</TableCell>
+                <TableCell>Job</TableCell>
+                <TableCell>Targets</TableCell>
+                <TableCell>Path</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell align="right">Actions</TableCell>
               </TableRow>
-            ) : (
-              exporters.map((exp) => (
-                <ExporterRow key={exp.job} exp={exp} targets={targets} onEdit={onEdit} onDelete={onDelete} />
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+            </TableHead>
+            <TableBody>
+              {exporters.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} align="center">
+                    <Typography variant="body2" color="text.secondary" sx={{ py: 4 }}>
+                      No exporters configured.
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                exporters.map((exp) => (
+                  <ExporterRow key={exp.job} exp={exp} targets={targets} onEdit={onEdit} onDelete={onDelete} />
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
     </Box>
   );
 }

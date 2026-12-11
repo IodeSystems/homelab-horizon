@@ -68,3 +68,4 @@ ui/.rendercheck-mfa
 # operator plan: local only, never published
 /plan/
 ui/.rendercheck-rekey
+ui/.rendercheck-observability
