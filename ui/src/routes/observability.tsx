@@ -1178,6 +1178,32 @@ function ExporterRow({
   );
   const upCount = jobTargets.filter((t) => t.alive).length;
 
+  const targetList =
+    jobTargets.length === 0 ? (
+      <Typography variant="body2" color="text.secondary">
+        No generated targets yet.
+      </Typography>
+    ) : (
+      <Stack spacing={0.75}>
+        {jobTargets.map((t, i) => (
+          <Box key={`${t.address}-${i}`} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+            <Chip
+              label={t.alive ? "up" : "down"}
+              size="small"
+              color={t.alive ? "success" : "default"}
+              variant="outlined"
+              sx={{ width: 60 }}
+            />
+            <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+              {t.address}
+            </Typography>
+            <TargetPath target={t} />
+            <LabelChips labels={t.labels} />
+          </Box>
+        ))}
+      </Stack>
+    );
+
   return (
     <>
       <TableRow hover sx={{ "& > *": { borderBottom: "unset" } }}>
@@ -1224,30 +1250,7 @@ function ExporterRow({
         <TableCell sx={{ py: 0 }} colSpan={7}>
           <Collapse in={open} timeout="auto" unmountOnExit>
             <Box sx={{ py: 1.5, pl: 5 }}>
-              {jobTargets.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  No generated targets yet.
-                </Typography>
-              ) : (
-                <Stack spacing={0.75}>
-                  {jobTargets.map((t, i) => (
-                    <Box key={`${t.address}-${i}`} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                      <Chip
-                        label={t.alive ? "up" : "down"}
-                        size="small"
-                        color={t.alive ? "success" : "default"}
-                        variant="outlined"
-                        sx={{ width: 60 }}
-                      />
-                      <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-                        {t.address}
-                      </Typography>
-                      <TargetPath target={t} />
-                      <LabelChips labels={t.labels} />
-                    </Box>
-                  ))}
-                </Stack>
-              )}
+              {targetList}
             </Box>
           </Collapse>
         </TableCell>
