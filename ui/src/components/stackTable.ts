@@ -28,19 +28,31 @@ export const stackOnPhone: SxProps<Theme> = (theme: Theme) => ({
     "& tbody td": {
       display: "flex",
       alignItems: "center",
-      justifyContent: "space-between",
-      gap: 2,
+      // Label pushed left by its own margin, EVERYTHING else kept together on
+      // the right: space-between spread a two-part value across the row.
+      justifyContent: "flex-end",
+      // MUI's right-aligned cell sets row-reverse, which would turn flex-end
+      // into flex-start; force the reading order.
+      flexDirection: "row",
+      gap: 1,
       minHeight: 32,
       px: 0,
       py: 0.25,
       border: 0,
       textAlign: "right",
     },
+    // A wide value shrinks in place rather than dropping under its label.
+    // A value that is itself a flex row (a name and its chip) packs right too.
+    "& tbody td > *": { minWidth: 0, justifyContent: "flex-end" },
     "& tbody td[data-label]::before": {
       content: "attr(data-label)",
       flexShrink: 0,
+      marginRight: "auto",
+      paddingRight: 16,
       textAlign: "left",
       color: theme.palette.text.secondary,
+      // The UI font, always: a monospace cell must not make its LABEL mono.
+      fontFamily: theme.typography.fontFamily,
       fontSize: "0.72rem",
       fontWeight: 600,
       letterSpacing: "0.04em",
@@ -48,7 +60,6 @@ export const stackOnPhone: SxProps<Theme> = (theme: Theme) => ({
     },
     // A cell with no label (an actions cell, an empty-state row) is laid out
     // on its own, right-aligned under the labelled lines.
-    "& tbody td:not([data-label])": { justifyContent: "flex-end" },
     // A cell spanning the row (a detail row, an empty state) is a plain block.
     "& tbody td[colspan]": { display: "block", textAlign: "left", px: 0 },
     "& tbody td[colspan].MuiTableCell-alignCenter": { textAlign: "center" },
