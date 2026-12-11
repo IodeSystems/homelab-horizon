@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useSystemMetrics } from "../api/hooks";
 import type { SystemMetrics } from "../api/types";
+import { series, status } from "../theme";
 
 // Rolling window: 60 samples × 2s poll = 2 minutes of live history. Kept
 // in component state — refresh wipes it. Matches the "live, not historical"
@@ -324,7 +325,7 @@ export function SystemMetricsCard() {
             current={`${cpuNow.toFixed(1)}%`}
             subtext={`Load average reflects all cores; CPU% is normalized to 0–100.`}
           >
-            <Sparkline values={cpuSeries} color="#1976d2" yMax={100} />
+            <Sparkline values={cpuSeries} color={series[0]} yMax={100} />
           </MetricBlock>
 
           <MetricBlock
@@ -336,7 +337,7 @@ export function SystemMetricsCard() {
                 : "No swap configured"
             }
           >
-            <Sparkline values={memSeries} color={memUsedPct >= 90 ? "#d32f2f" : memUsedPct >= 75 ? "#f57c00" : "#2e7d32"} yMax={100} />
+            <Sparkline values={memSeries} color={memUsedPct >= 90 ? status.bad : memUsedPct >= 75 ? status.warn : status.ok} yMax={100} />
           </MetricBlock>
 
           <MetricBlock
@@ -344,7 +345,7 @@ export function SystemMetricsCard() {
             current={`↓ ${formatRate(rxNow)}  ↑ ${formatRate(txNow)}`}
             subtext={`${data.network.length} interface${data.network.length === 1 ? "" : "s"} (excluding lo)`}
           >
-            <TwoLineSpark a={rxSeries} b={txSeries} colorA="#0288d1" colorB="#9c27b0" />
+            <TwoLineSpark a={rxSeries} b={txSeries} colorA={series[1]} colorB={series[2]} />
           </MetricBlock>
 
           <Box>

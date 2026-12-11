@@ -66,6 +66,7 @@ import { buildProjectIndex } from "../components/model/projectRoutes.ts";
 import { PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
 import { LocationCell } from "../components/model/ProjectBits";
 import { InvitesSection } from "../components/invite/InvitesSection";
+import { surface } from "../theme";
 
 function StatusDot({ active }: { active: boolean }) {
   return (
@@ -323,8 +324,9 @@ export function PeerResultBody({ result }: { result: AddPeerResponse }) {
       <Box sx={{ position: "relative" }}>
         <pre
           style={{
-            background: "#1e1e1e",
-            color: "#d4d4d4",
+            background: surface.code,
+            border: `1px solid ${surface.border}`,
+            color: "inherit",
             padding: 16,
             borderRadius: 4,
             overflow: "auto",
@@ -336,7 +338,7 @@ export function PeerResultBody({ result }: { result: AddPeerResponse }) {
         <IconButton
           size="small"
           onClick={handleCopy}
-          sx={{ position: "absolute", top: 4, right: 4, color: "#aaa" }}
+          sx={{ position: "absolute", top: 4, right: 4, color: "text.secondary" }}
         >
           <CopyIcon fontSize="small" />
         </IconButton>
@@ -679,8 +681,9 @@ function PeerConfigDialog({
             <Box sx={{ position: "relative" }}>
               <pre
                 style={{
-                  background: "#1e1e1e",
-                  color: "#d4d4d4",
+                  background: surface.code,
+                  border: `1px solid ${surface.border}`,
+                  color: "inherit",
                   padding: 16,
                   borderRadius: 4,
                   overflow: "auto",
@@ -692,7 +695,7 @@ function PeerConfigDialog({
               <IconButton
                 size="small"
                 onClick={() => handleCopy(displayConfig, "config")}
-                sx={{ position: "absolute", top: 4, right: 4, color: "#aaa" }}
+                sx={{ position: "absolute", top: 4, right: 4, color: "text.secondary" }}
               >
                 <CopyIcon fontSize="small" />
               </IconButton>

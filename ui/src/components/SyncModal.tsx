@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
 import { usePendingChanges } from "../api/hooks";
 import type { PendingItem } from "../api/types";
+import { status, surface } from "../theme";
 
 interface SyncLogEntry {
   level: string;
@@ -236,15 +237,15 @@ function PendingSummary() {
 function levelColor(level: string): string {
   switch (level) {
     case "success":
-      return "#2ecc71";
+      return status.ok;
     case "error":
-      return "#e74c3c";
+      return status.bad;
     case "warning":
-      return "#f39c12";
+      return status.warn;
     case "step":
-      return "#3498db";
+      return status.info;
     default:
-      return "#888";
+      return status.muted;
   }
 }
 
@@ -340,7 +341,9 @@ export default function SyncModal({
       <DialogContent>
         <Box
           sx={{
-            bgcolor: "#0a0a1a",
+            bgcolor: surface.code,
+            border: 1,
+            borderColor: "divider",
             borderRadius: 1,
             p: 2,
             maxHeight: 400,

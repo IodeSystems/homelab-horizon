@@ -54,6 +54,7 @@ import { setupInstallCommand } from "../components/observability/promSetup";
 import type { HostDecl, Exporter, ExporterTargetResp } from "../api/types";
 import { readRefusal, type RefusalReading } from "../components/hosts/hosts";
 import { RefusalNote } from "../components/hosts/HostBits";
+import { surface } from "../theme";
 
 // --- Labels editor (shared by host + exporter forms) ---
 
@@ -216,8 +217,10 @@ function CodeBlock({ text, maxHeight = 320 }: { text: string; maxHeight?: number
       <Box
         component="pre"
         sx={{
-          bgcolor: "#0f3460",
-          color: "#eee",
+          bgcolor: surface.code,
+          color: "text.primary",
+          border: 1,
+          borderColor: "divider",
           p: 2,
           borderRadius: 1,
           overflow: "auto",
@@ -654,8 +657,10 @@ function ScrapeTokenSection() {
             component="code"
             sx={{
               flex: 1,
-              bgcolor: "#0f3460",
-              color: "#eee",
+              bgcolor: surface.code,
+              color: "text.primary",
+              border: 1,
+              borderColor: "divider",
               p: 1,
               borderRadius: 1,
               fontFamily: "monospace",

@@ -49,6 +49,7 @@ import { IPTablesTab } from "../components/IPTablesTab";
 import NtfyCard from "../components/NtfyCard";
 import { useBuildAgents } from "../api/buildHooks";
 import { BuildAgentsSection, sourceOf } from "../components/model/BuildBits";
+import { surface } from "../theme";
 
 // --- Zone Tab ---
 
@@ -500,8 +501,8 @@ function HAFleetTab() {
             <Paper
               sx={{
                 p: 2,
-                bgcolor: "#1a1a2e",
-                color: "#e0e0e0",
+                bgcolor: surface.code,
+                color: "text.primary",
                 fontFamily: "monospace",
                 fontSize: "0.85rem",
                 wordBreak: "break-all",
@@ -864,8 +865,8 @@ function CodeBlock({ text, onCopy }: { text: string; onCopy: () => void }) {
       sx={{
         p: 2,
         pr: 8,
-        bgcolor: "#1a1a2e",
-        color: "#e0e0e0",
+        bgcolor: surface.code,
+        color: "text.primary",
         fontFamily: "monospace",
         fontSize: "0.85rem",
         wordBreak: "break-all",

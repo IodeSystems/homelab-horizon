@@ -66,6 +66,7 @@ import {
   type TreeRow,
 } from "./projectRoutes.ts";
 import { AddProjectDialog, RemoveProjectDialog } from "./ProjectDialogs";
+import type { Theme } from "@mui/material/styles";
 
 /** Where the address says you are: which project (or none), which tab (or none). */
 export function useScopeLocation(): { pathname: string; project: string | null; tab: ScopeTab | null } {
@@ -83,8 +84,9 @@ const CAPTION = {
 
 const SELECTED = {
   "&.Mui-selected": {
-    bgcolor: "rgba(233, 69, 96, 0.15)",
-    "&:hover": { bgcolor: "rgba(233, 69, 96, 0.25)" },
+    bgcolor: "action.selected",
+    boxShadow: (t: Theme) => `inset 2px 0 0 ${t.palette.primary.main}`,
+    "&:hover": { bgcolor: "action.selected" },
   },
 };
 

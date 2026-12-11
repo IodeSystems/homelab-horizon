@@ -75,6 +75,7 @@ import type {
   ServiceDeleteOrphan,
 } from "../api/types";
 import type { ServiceMutationInput } from "../api/hooks";
+import { status, surface } from "../theme";
 
 function StatusDot({
   configured,
@@ -92,15 +93,15 @@ function StatusDot({
   let color: string;
   let opacity = 1;
   if (configured && detected) {
-    color = "#2ecc71";
+    color = status.ok;
   } else if (configured && indeterminate) {
-    color = "#f39c12";
+    color = status.warn;
   } else if (configured && !detected) {
-    color = "#e74c3c";
+    color = status.bad;
   } else if (!configured && detected) {
-    color = "#f39c12";
+    color = status.warn;
   } else {
-    color = "#555";
+    color = status.muted;
     opacity = 0.5;
   }
   return (
@@ -129,7 +130,7 @@ function DetailCard({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2, bgcolor: "rgba(255,255,255,0.02)" }}
+      sx={{ p: 2, bgcolor: surface.subtle }}
     >
       <Typography
         variant="caption"
@@ -1519,8 +1520,10 @@ function IntegrationDialog({
               <Box
                 component="pre"
                 sx={{
-                  bgcolor: "#0f3460",
-                  color: "#eee",
+                  bgcolor: surface.code,
+                  color: "text.primary",
+                  border: 1,
+                  borderColor: "divider",
                   p: 2,
                   borderRadius: 1,
                   overflow: "auto",

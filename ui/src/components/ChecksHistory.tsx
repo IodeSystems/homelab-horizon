@@ -4,6 +4,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import { CheckId } from "./CheckId";
 import type { BucketedHistoryResponse, HistorySeries } from "../api/types";
+import { series, status } from "../theme";
 
 // Fleet check history.
 //
@@ -20,15 +21,15 @@ import type { BucketedHistoryResponse, HistorySeries } from "../api/types";
 // disagree, which one is wrong is the whole diagnosis.
 
 const COLORS: Record<string, string> = {
-  ok: "#2e7d32",
-  warning: "#ed6c02",
-  failed: "#c62828",
-  disabled: "#9e9e9e",
-  "": "#eceff1", // before a check's first sample
+  ok: status.ok,
+  warning: status.warn,
+  failed: status.bad,
+  disabled: status.muted,
+  "": status.unknown, // before a check's first sample
 };
 
 function statusColor(s: string): string {
-  return COLORS[s] ?? "#9e9e9e";
+  return COLORS[s] ?? status.muted;
 }
 
 const RANK: Record<string, number> = { failed: 3, warning: 2, ok: 1 };
@@ -195,7 +196,7 @@ function decades(max: number): number[] {
   return out;
 }
 
-const PALETTE = ["#1976d2", "#9c27b0", "#e65100", "#00838f", "#5d4037"];
+const PALETTE = series;
 
 function LatencyChart({ groups, buckets }: { groups: Group[]; buckets: number }) {
   const height = 140;

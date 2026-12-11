@@ -7,6 +7,7 @@ import SyncIcon from "@mui/icons-material/Sync";
 import { keyframes } from "@mui/material";
 import { useSyncContext } from "./SyncProvider";
 import { usePendingChanges } from "../api/hooks";
+import { accent, status } from "../theme";
 
 // Animated gradient that sweeps across the border ring when changes are pending.
 const flow = keyframes`
@@ -62,7 +63,7 @@ export default function SyncButton() {
               borderRadius: 1,
               p: "2px",
               background:
-                "linear-gradient(90deg,#f39c12,#e74c3c,#f1c40f,#f39c12)",
+                `linear-gradient(90deg,${status.warn},${accent},${status.warn})`,
               backgroundSize: "200% 100%",
               animation: `${flow} 2.5s linear infinite`,
             }}

@@ -52,6 +52,7 @@ import {
   useServices,
 } from "../api/hooks";
 import type { DomainAnalysis, DNSDriftInfoResp } from "../api/types";
+import { status, surface } from "../theme";
 
 /**
  * 4-state status dot:
@@ -72,13 +73,13 @@ function StatusDot({
   let color: string;
   let opacity = 1;
   if (configured && detected) {
-    color = "#2ecc71"; // green
+    color = status.ok; // green
   } else if (configured && !detected) {
-    color = "#e74c3c"; // red
+    color = status.bad; // red
   } else if (!configured && detected) {
-    color = "#f39c12"; // yellow
+    color = status.warn; // yellow
   } else {
-    color = "#555"; // gray
+    color = status.muted; // gray
     opacity = 0.5;
   }
 
@@ -278,7 +279,7 @@ function DomainRow({
                 gap: 2,
               }}
             >
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "rgba(255,255,255,0.02)" }}>
+              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
                   Zone
                 </Typography>
@@ -290,7 +291,7 @@ function DomainRow({
               </Paper>
 
               {domain.absorbedDomains && domain.absorbedDomains.length > 0 && (
-                <Paper variant="outlined" sx={{ p: 2, bgcolor: "rgba(255,255,255,0.02)" }}>
+                <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
                   <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
                     Covers ({domain.absorbedDomains.length} domains)
                   </Typography>
@@ -307,7 +308,7 @@ function DomainRow({
                 </Paper>
               )}
 
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "rgba(255,255,255,0.02)" }}>
+              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
                   DNS Resolution
                 </Typography>
@@ -339,7 +340,7 @@ function DomainRow({
                 )}
               </Paper>
 
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "rgba(255,255,255,0.02)" }}>
+              <Paper variant="outlined" sx={{ p: 2, bgcolor: surface.subtle }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1, textTransform: "uppercase", letterSpacing: 1 }}>
                   SSL / Proxy
                 </Typography>

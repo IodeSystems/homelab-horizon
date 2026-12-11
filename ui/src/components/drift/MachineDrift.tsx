@@ -36,6 +36,7 @@ import {
   type Ranked,
 } from "./observation";
 import { MemoryBanner, ObservedValue, StateBadge, hatchSx, toneColor } from "./Observation";
+import { surface } from "../../theme";
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
@@ -81,7 +82,7 @@ function GenerationPair({ row }: { row: AgentObservation }) {
         borderRadius: 1,
         border: "1px solid",
         borderColor: toneColor(g.tone),
-        bgcolor: "rgba(255,255,255,0.02)",
+        bgcolor: surface.subtle,
       }}
     >
       <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
@@ -210,7 +211,7 @@ function Changes({ row }: { row: AgentObservation }) {
                   alignItems: "flex-start",
                   gap: 1.5,
                   py: 0.75,
-                  borderBottom: "1px solid rgba(255,255,255,0.06)",
+                  borderBottom: `1px solid ${surface.border}`,
                   // A no-op must visibly be a no-op.
                   opacity: k.noop ? 0.45 : 1,
                 }}

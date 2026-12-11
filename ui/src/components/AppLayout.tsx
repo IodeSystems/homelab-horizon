@@ -41,12 +41,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         display: "flex",
         flexDirection: "column",
         minHeight: "100%",
-        bgcolor: "#16213e",
+        bgcolor: "background.paper",
       }}
     >
-      <Box sx={{ p: 2, borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <Box sx={{ p: 2, borderBottom: 1, borderColor: "divider" }}>
         <Link to="/" style={{ textDecoration: "none" }} onClick={onNavigate}>
-          <Typography variant="h6" sx={{ fontWeight: 700, color: "#fff", cursor: "pointer" }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, color: "text.primary", cursor: "pointer" }}>
             Homelab Horizon
           </Typography>
         </Link>
@@ -178,7 +178,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Drawer
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
-            slotProps={{ paper: { sx: { width: SIDEBAR_WIDTH, bgcolor: "#16213e" } } }}
+            slotProps={{ paper: { sx: { width: SIDEBAR_WIDTH } } }}
           >
             <SidebarContent onNavigate={() => setDrawerOpen(false)} />
           </Drawer>
@@ -189,7 +189,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           sx={{
             width: SIDEBAR_WIDTH,
             flexShrink: 0,
-            borderRight: "1px solid rgba(255,255,255,0.06)",
+            borderRight: 1,
+            borderColor: "divider",
           }}
         >
           <Box sx={{ position: "fixed", width: SIDEBAR_WIDTH, height: "100vh", overflow: "auto" }}>
@@ -228,7 +229,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 variant="h6"
                 noWrap
                 onClick={() => navigate({ to: "/" })}
-                sx={{ fontWeight: 700, color: "#fff", cursor: "pointer", minWidth: 0 }}
+                sx={{ fontWeight: 700, color: "text.primary", cursor: "pointer", minWidth: 0 }}
               >
                 Homelab Horizon
               </Typography>
