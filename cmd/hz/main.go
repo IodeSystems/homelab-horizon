@@ -77,6 +77,10 @@ COMMANDS
                                      Find the next free port range on a host (safe band, common ports skipped)
   ports list --host IP [--count N] [--from PORT]
                                      List reserved ports on a host + suggested free ports
+  proposal submit|ls|show|wait|approve|reject|token
+                                     Propose a change for a person to approve with their
+                                     code (HZ_TOKEN=hz_prop_…), or decide one (OTP=<code>).
+                                     'hz proposal' for detail
   domain list [--json]               List every known domain: service, zone, HTTPS coverage, cert
   domain ssl add <domain>...         Give domains HTTPS (adds the SubZone that covers them)
   domain ssl rm <domain>... --confirm
@@ -547,6 +551,8 @@ func dispatch(c *client, cmd string, rest []string) error {
 		err = runBuilds(c, rest)
 	case "segment", "segments":
 		err = runSegment(c, rest)
+	case "proposal", "proposals":
+		err = runProposal(c, rest)
 	case "feed":
 		err = runFeed(c, rest)
 	case "lines":
@@ -668,7 +674,7 @@ func (c *client) login() error {
 		}
 		c.host, c.token = cfg.Host, cfg.Token
 	}
-	if c.isPersonalToken() {
+	if c.isPersonalToken() || c.isProposerToken() {
 		c.loggedn = true
 		return nil
 	}
@@ -705,6 +711,13 @@ func (c *client) isPersonalToken() bool {
 	return strings.HasPrefix(c.token, apiTokenPrefix)
 }
 
+// isProposerToken: a proposer token (hz_prop_) is sent as a bearer like a
+// personal one, never exchanged at the admin login. It can only file and read
+// proposals; see `hz proposal`.
+func (c *client) isProposerToken() bool {
+	return strings.HasPrefix(c.token, db.ProposerTokenPrefix)
+}
+
 // apiTokenPrefix is db.APITokenPrefix. It was duplicated while cmd/hz never
 // opened a database; `hz backup pull|verify` opens a snapshot, so cmd/hz links
 // internal/db (and SQLite) now and the copy would only be a second answer.
@@ -735,6 +748,9 @@ func (c *client) do(method, path string, body, out interface{}) error {
 	// binary, so it usually matches — but an operator with an older hz on their
 	// PATH is exactly the skew this catches.
 	hzapi.SetRequest(req.Header)
+	if c.isProposerToken() {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	if c.isPersonalToken() {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 		// OTP= in the environment rather than a flag: it changes every thirty
