@@ -19,8 +19,10 @@ import AddIcon from "@mui/icons-material/Add";
 /** A tab's title, and the one thing you can do from it. */
 export function TabHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 2, minHeight: 36 }}>
-      <Typography variant="h6" sx={{ fontWeight: 700, flex: 1, minWidth: 0 }} noWrap>
+    <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 2, rowGap: 1, mb: 2, minHeight: 36 }}>
+      {/* Wraps rather than truncating: a long project name cut to "storefr…"
+          on a phone was the one word the header exists to show. */}
+      <Typography variant="h6" sx={{ fontWeight: 700, flex: "1 1 12rem", minWidth: 0, overflowWrap: "anywhere" }}>
         {title}
       </Typography>
       {action}

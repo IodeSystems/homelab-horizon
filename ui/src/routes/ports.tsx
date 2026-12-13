@@ -40,6 +40,7 @@ import type { HostPortEntry, PortRange } from "../api/types";
 import { buildProjectIndex, type ProjectIndex } from "../components/model/projectRoutes.ts";
 import { PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
 import { LocationCell } from "../components/model/ProjectBits";
+import { PageHeader } from "../components/PageHeader";
 
 // --- Shared bits ---
 
@@ -576,11 +577,7 @@ function PortsPage() {
 
   return (
     <Box>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Ports
-        </Typography>
-      </Box>
+      <PageHeader title="Ports" />
 
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
         Reservations

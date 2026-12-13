@@ -50,6 +50,7 @@ import NtfyCard from "../components/NtfyCard";
 import { useBuildAgents } from "../api/buildHooks";
 import { BuildAgentsSection, sourceOf } from "../components/model/BuildBits";
 import { surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 // --- Zone Tab ---
 
@@ -1083,9 +1084,7 @@ function SettingsPage() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 3, fontWeight: 600 }}>
-        Settings
-      </Typography>
+      <PageHeader title="Settings" />
 
       <Tabs
         value={tab}

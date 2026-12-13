@@ -51,6 +51,7 @@ import {
 import type { PeerSyncStatus } from "../api/generated-types";
 import { answerFrom, buildOverview } from "../components/overview/queue";
 import { OverviewQueue } from "../components/overview/OverviewQueue";
+import { PageHeader } from "../components/PageHeader";
 
 function StatusDot({ active }: { active: boolean }) {
   return (
@@ -235,9 +236,7 @@ function OverviewPage() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 3, fontWeight: 600 }}>
-        Overview
-      </Typography>
+      <PageHeader title="Overview" />
 
       <OverviewQueue result={result} />
 

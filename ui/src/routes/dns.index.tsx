@@ -24,6 +24,7 @@ import { useZones, useDNSDriftStatus, useClearDNSDrift, useDeleteZone } from "..
 import { AddZoneDialog, EditZoneDialog, ZoneCertChip } from "../components/ZoneDialogs";
 import LocalDNSSection from "../components/LocalDNSSection";
 import type { Zone } from "../api/types";
+import { PageHeader } from "../components/PageHeader";
 
 export const Route = createFileRoute("/dns/")({
   component: DNSZonesPage,
@@ -42,23 +43,15 @@ function DNSZonesPage() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
-        <Typography variant="h4" sx={{ flexGrow: 1 }}>
-          DNS
-        </Typography>
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={() => setAddOpen(true)}
-          sx={{ mr: 1 }}
-        >
-          Add Zone
-        </Button>
-      </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Zones hz publishes to. Open one to view and edit its records.
-      </Typography>
+      <PageHeader
+        title="DNS"
+        subtitle="Zones hz publishes to. Open one to view and edit its records."
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAddOpen(true)}>
+            Add Zone
+          </Button>
+        }
+      />
 
       {/* The block halts every DNS write, so the action belongs beside the
           explanation — this is the page you are on when you care. */}

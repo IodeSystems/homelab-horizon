@@ -57,6 +57,7 @@ import {
 } from "../api/hooks";
 import type { DomainAnalysis, DNSDriftInfoResp } from "../api/types";
 import { status, surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 /**
  * 4-state status dot:
@@ -671,20 +672,14 @@ function DomainsPage() {
         <DriftBanner detail={driftQuery.data.detail} />
       )}
 
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Domains
-        </Typography>
-        <Box sx={{ display: "flex", gap: 1 }}>
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setAddOpen(true)}
-          >
+      <PageHeader
+        title="Domains"
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAddOpen(true)}>
             Add Domain
           </Button>
-        </Box>
-      </Box>
+        }
+      />
 
       <Paper sx={{ p: 2, mb: 3 }}>
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>

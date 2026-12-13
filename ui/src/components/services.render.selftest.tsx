@@ -140,5 +140,13 @@ console.log("services — on a phone, rows are cards");
   check(none.text.includes("No matching services."), "a phone filter that matches nothing says so");
 }
 
+
+console.log("services — the page starts with the shared header");
+{
+  const r = await at("/services", phoneTheme);
+  check((r.html.match(/data-page-header/g) ?? []).length === 1, "exactly one PageHeader");
+  check((r.html.match(/<h1[ >]/g) ?? []).length === 1 && /<h1[^>]*>Services<\/h1>/.test(r.html), "and one h1, the page's title");
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 if (failures > 0) process.exit(1);

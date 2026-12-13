@@ -58,6 +58,7 @@ import { readRefusal, type RefusalReading } from "../components/hosts/hosts";
 import { RefusalNote } from "../components/hosts/HostBits";
 import { stackOnPhone } from "../components/stackTable";
 import { surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 // --- Labels editor (shared by host + exporter forms) ---
 
@@ -1554,15 +1555,10 @@ function ObservabilityPage() {
 
   return (
     <Box>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Observability
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Declare hosts and exporter rules, then ship the generated scrape config to your
-          Prometheus server.
-        </Typography>
-      </Box>
+      <PageHeader
+        title="Observability"
+        subtitle="Declare hosts and exporter rules, then ship the generated scrape config to your Prometheus server."
+      />
 
       <SetupZone />
 

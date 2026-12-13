@@ -79,6 +79,7 @@ import type {
 } from "../api/types";
 import type { ServiceMutationInput } from "../api/hooks";
 import { status, surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 function StatusDot({
   configured,
@@ -2417,27 +2418,19 @@ function ServicesPage() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Services
-        </Typography>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-          <Button
-            variant="outlined"
-            startIcon={<LanIcon />}
-            onClick={() => setPortMapOpen(true)}
-          >
-            Port Map
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => setAddOpen(true)}
-          >
-            Add Service
-          </Button>
-        </Box>
-      </Box>
+      <PageHeader
+        title="Services"
+        actions={
+          <>
+            <Button variant="outlined" startIcon={<LanIcon />} onClick={() => setPortMapOpen(true)}>
+              Port Map
+            </Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAddOpen(true)}>
+              Add Service
+            </Button>
+          </>
+        }
+      />
 
       <TextField
         size="small"

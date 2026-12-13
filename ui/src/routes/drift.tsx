@@ -35,6 +35,7 @@ import {
   summaryLine,
   type TierBucket,
 } from "../components/drift/observation";
+import { PageHeader } from "../components/PageHeader";
 
 /**
  * How to read an observed value, stated on the screen that uses it.
@@ -179,15 +180,10 @@ function DriftScreen() {
 
   return (
     <Box>
-      <Typography variant="h4" sx={{ fontWeight: 700 }}>
-        Drift
-      </Typography>
-      <Typography variant="body1" sx={{ color: "text.secondary", mt: 0.5, mb: 2 }}>
-        What hz would put on each machine, against what that machine last said
-        is there. Nothing here applies anything: hz publishes a generation and
-        the agent collects it on its own poll. There is no Apply button on this
-        screen, and that is not an omission.
-      </Typography>
+      <PageHeader
+        title="Drift"
+        subtitle="What hz would put on each machine, against what that machine last said is there. Nothing here applies anything: hz publishes a generation and the agent collects it on its own poll. There is no Apply button on this screen, and that is not an omission."
+      />
 
       <Paper sx={{ p: 2, mb: 3 }}>
         <Typography sx={{ fontWeight: 700 }}>{summaryLine(summary)}</Typography>

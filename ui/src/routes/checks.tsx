@@ -48,6 +48,7 @@ import { EdgeDiagnosis, deviceLabel } from "../components/EdgeDiagnosis";
 import { buildProjectIndex } from "../components/model/projectRoutes.ts";
 import { PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
 import { LocationCell } from "../components/model/ProjectBits";
+import { PageHeader } from "../components/PageHeader";
 
 function relativeTime(isoStr: string): string {
   if (!isoStr) return "Never";
@@ -414,26 +415,21 @@ function ChecksPage() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1.5, mb: 3 }}>
-        <Box>
-          <Typography variant="h5" sx={{ fontWeight: 600 }}>
-            Health Checks
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+      <PageHeader
+        title="Health Checks"
+        subtitle={
+          <>
             {healthy} healthy, {warning > 0 ? `${warning} warning, ` : ""}
             {failed} failed, {total} total
-            {vantages.size > 0 &&
-              ` · ${vantages.size} outside vantage${vantages.size > 1 ? "s" : ""}`}
-          </Typography>
-        </Box>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setAddOpen(true)}
-        >
-          Add Check
-        </Button>
-      </Box>
+            {vantages.size > 0 && ` · ${vantages.size} outside vantage${vantages.size > 1 ? "s" : ""}`}
+          </>
+        }
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setAddOpen(true)}>
+            Add Check
+          </Button>
+        }
+      />
 
       {addOpen && <AddCheckDialog onClose={() => setAddOpen(false)} />}
 

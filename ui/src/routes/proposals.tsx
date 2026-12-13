@@ -31,6 +31,7 @@ import {
   type ProposalView,
 } from "../api/hooks";
 import { surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 // Proposals: changes an agent asked for. Nothing in one has happened; it runs
 // only when a person approves it here with their current one-time code, and
@@ -452,13 +453,10 @@ function ProposalsPage() {
 
   return (
     <Box sx={{ maxWidth: 820 }}>
-      <Typography variant="h5" sx={{ fontWeight: 600 }}>
-        Proposals
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Changes an agent asked for. None of it has happened: a proposal runs only when you approve it with your current
-        code.
-      </Typography>
+      <PageHeader
+        title="Proposals"
+        subtitle="Changes an agent asked for. None of it has happened: a proposal runs only when you approve it with your current code."
+      />
 
       {q.isLoading ? (
         <CircularProgress size={24} />

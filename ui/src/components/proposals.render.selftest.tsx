@@ -153,5 +153,13 @@ console.log("proposals — who can propose");
   check(!r.text.includes("hz_prop_"), "…and no token value is on the page");
 }
 
+
+console.log("proposals — the page starts with the shared header");
+{
+  const r = await at("/proposals", phoneTheme);
+  check((r.html.match(/data-page-header/g) ?? []).length === 1, "exactly one PageHeader");
+  check((r.html.match(/<h1[ >]/g) ?? []).length === 1 && /<h1[^>]*>Proposals<\/h1>/.test(r.html), "and one h1, the page's title");
+}
+
 console.log(`${checks - failures}/${checks} passed`);
 if (failures > 0) process.exit(1);

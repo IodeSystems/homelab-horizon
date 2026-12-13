@@ -2,6 +2,7 @@ import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { Alert, Box, Breadcrumbs, CircularProgress, Typography } from "@mui/material";
 import { ZoneRecordsTable } from "../components/ZoneRecords";
 import { useZones } from "../api/hooks";
+import { PageHeader } from "../components/PageHeader";
 
 export const Route = createFileRoute("/dns/$zone")({
   component: DNSZonePage,
@@ -30,15 +31,10 @@ function DNSZonePage() {
         <Typography color="text.primary">{zone}</Typography>
       </Breadcrumbs>
 
-      <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
-        <Typography variant="h4" sx={{ flexGrow: 1 }}>
-          {zone}
-        </Typography>
-      </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Every record live at the provider, labelled by who owns it. hz only
-        rewrites what it owns.
-      </Typography>
+      <PageHeader
+        title={zone}
+        subtitle="Every record live at the provider, labelled by who owns it. hz only rewrites what it owns."
+      />
 
       {zonesLoading ? (
         <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>

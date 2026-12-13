@@ -67,6 +67,7 @@ import { PROJECT_COLUMN_LABEL } from "../components/model/ProjectBits";
 import { LocationCell } from "../components/model/ProjectBits";
 import { InvitesSection } from "../components/invite/InvitesSection";
 import { surface } from "../theme";
+import { PageHeader } from "../components/PageHeader";
 
 function StatusDot({ active }: { active: boolean }) {
   return (
@@ -909,21 +910,10 @@ function VPNPage() {
 
   return (
     <Box>
-      {/* Header */}
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 1.5,
-          mb: 3,
-        }}
-      >
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          VPN Peers
-        </Typography>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+      <PageHeader
+        title="VPN Peers"
+        actions={
+          <>
           <Button
             variant="outlined"
             startIcon={<RefreshIcon />}
@@ -945,8 +935,9 @@ function VPNPage() {
           >
             Add Client
           </Button>
-        </Box>
-      </Box>
+          </>
+        }
+      />
 
       {/* Peers Table */}
       <TableContainer component={Paper}>

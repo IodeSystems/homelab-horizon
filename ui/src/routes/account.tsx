@@ -4,6 +4,7 @@ import { useAuthStatus } from "../api/auth";
 import AccountSecurity from "../components/AccountSecurity";
 import AccountTokens from "../components/AccountTokens";
 import AccountPeers from "../components/AccountPeers";
+import { PageHeader } from "../components/PageHeader";
 
 // Everything about *you*, in one place.
 //
@@ -20,9 +21,7 @@ function AccountPage() {
   if (data && data.authenticated && !data.username) {
     return (
       <Box>
-        <Typography variant="h5" sx={{ mb: 3, fontWeight: 600 }}>
-          Account
-        </Typography>
+        <PageHeader title="Account" />
         <Alert severity="info">
           You are signed in with{" "}
           {data.method === "vpn" ? "an admin VPN peer" : "the shared admin token"},
@@ -35,15 +34,15 @@ function AccountPage() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 600 }}>
-          Account
-        </Typography>
-        {data?.username && (
-          <Chip size="small" label={data.username} />
-        )}
-        {data?.role && <Chip size="small" variant="outlined" label={data.role} />}
-      </Box>
+      <PageHeader
+        title="Account"
+        actions={
+          <>
+            {data?.username && <Chip size="small" label={data.username} />}
+            {data?.role && <Chip size="small" variant="outlined" label={data.role} />}
+          </>
+        }
+      />
 
       <Card variant="outlined">
         <CardContent>

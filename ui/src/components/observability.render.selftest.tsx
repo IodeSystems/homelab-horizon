@@ -112,5 +112,13 @@ console.log("observability — a desktop keeps the table");
   check(desk.text.includes("node-exporter") && desk.text.includes("1/2 up"), "…with the same rows");
 }
 
+
+console.log("observability — the page starts with the shared header");
+{
+  const r = await at("/observability", phoneTheme);
+  check((r.html.match(/data-page-header/g) ?? []).length === 1, "exactly one PageHeader");
+  check((r.html.match(/<h1[ >]/g) ?? []).length === 1 && /<h1[^>]*>Observability<\/h1>/.test(r.html), "and one h1, the page's title");
+}
+
 console.log(`${checks - failures}/${checks} passed`);
 if (failures > 0) process.exit(1);
