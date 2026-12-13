@@ -327,6 +327,13 @@ type Server struct {
 	// (rekey_self.go).
 	selfRekey *selfRekeyState
 
+	// Proposals (proposals.go): the approval-code bookkeeping, and the handler
+	// chain an approved proposal is replayed through, kept from handler().
+	proposalGateOnce sync.Once
+	proposalGateVal  *proposalGate
+	replayMu         sync.Mutex
+	replay           http.Handler
+
 	// installGrants makes the client-binary downloads redeemable rather than
 	// anonymous: a token hz minted for an install command stays valid for an
 	// hour. See install_grants.go.
@@ -1337,6 +1344,12 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/ssl/request-cert", s.handleAPIRequestCert)
 	mux.HandleFunc("/api/v1/ssl/test-issue", s.handleAPISSLTestIssue)
 	mux.HandleFunc("/api/v1/domains/ssl/add", s.handleAPIDomainSSLAdd)
+	// Proposals: an agent proposes with a proposer token, a person approves
+	// with their code (proposals.go).
+	mux.HandleFunc(apitypes.ProposalsPath, s.handleAPIProposals)
+	mux.HandleFunc(apitypes.ProposalsPath+"/", s.handleAPIProposal)
+	mux.HandleFunc(apitypes.ProposerTokensPath, s.handleAPIProposerTokens)
+	mux.HandleFunc(apitypes.ProposerTokensPath+"/revoke", s.handleAPIProposerTokenRevoke)
 	mux.HandleFunc("/api/v1/domains/ssl/remove", s.handleAPIDomainSSLRemove)
 	// Trigger-sync is per-instance: re-derives haproxy/dnsmasq state.
 	s.handlePeerInstance(mux, "/api/v1/services/sync", s.handleAPITriggerSync)
@@ -1533,7 +1546,11 @@ func (s *Server) setupRoutes() *http.ServeMux {
 
 // handler returns the fully-wrapped HTTP handler (mux + middlewares).
 func (s *Server) handler() http.Handler {
-	return securityHeadersMiddleware(s.apiVersionMiddleware(s.nonPrimaryGuardMiddleware(s.setupRoutes())))
+	inner := s.apiVersionMiddleware(s.nonPrimaryGuardMiddleware(s.setupRoutes()))
+	s.replayMu.Lock()
+	s.replay = inner // what an approved proposal is replayed through (proposals.go)
+	s.replayMu.Unlock()
+	return securityHeadersMiddleware(inner)
 }
 
 // securityHeadersMiddleware sets baseline security response headers on the

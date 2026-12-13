@@ -48,6 +48,13 @@ func (s *Server) currentUser(r *http.Request) *db.User {
 		return nil
 	}
 
+	// A proposal being applied runs as the person who approved it. Set only by
+	// replayProposalOp after the approver's code was checked; a request from
+	// outside cannot carry a context value.
+	if u, ok := r.Context().Value(approverKey{}).(*db.User); ok && u != nil {
+		return u
+	}
+
 	// A personal API token is checked first, because a request carrying one is
 	// a script saying who it is on purpose. This is the path that lets the
 	// shared admin token be switched off: automation still needs a credential,
