@@ -50,6 +50,12 @@ type ProposalResp struct {
 	DecidedAt  string             `json:"decidedAt,omitempty"`
 	Note       string             `json:"note,omitempty"`
 	Result     []ProposalOpResult `json:"result,omitempty"`
+	// Preview is what approving would change, computed now against the live
+	// config, for a pending proposal shown to an admin. Only service adds are
+	// simulated; PreviewNote says where the preview stopped or what would fail.
+	// It is a forecast: the handlers check again at approval.
+	Preview     []PendingItem `json:"preview,omitempty"`
+	PreviewNote string        `json:"previewNote,omitempty"`
 	// SyncStarted says whether approving started a sync (false if one was
 	// already running, or the proposal asked for none). Only on the answer
 	// to an approval.

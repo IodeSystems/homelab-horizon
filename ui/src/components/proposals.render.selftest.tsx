@@ -55,6 +55,15 @@ function seeded(): QueryClient {
         sync: true,
         state: "pending",
         createdAt: "2026-12-13T00:00:00Z",
+        preview: [
+          {
+            kind: "service",
+            name: "dun-beta",
+            change: "added",
+            fields: [{ path: "proxy.backend", after: "192.168.1.160:7491" }],
+          },
+        ],
+        previewNote: "the preview stops at request 2 (POST /api/v1/domains/ssl/add): only service adds are simulated; its body above is what runs",
       },
       {
         id: "prp_failed",
@@ -117,6 +126,8 @@ console.log("proposals — a pending proposal shows what it would do and asks fo
   const approveBtn = r.html.match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Approve/)?.[0] ?? "";
   check(approveBtn !== "" && /\sdisabled=""/.test(approveBtn), `Approve waits for a code (${approveBtn ? "found the button" : "no button found"})`);
   check(r.text.includes("A sync follows"), "it says a sync follows");
+  check(r.html.includes("data-proposal-preview") && r.text.includes("added service dun-beta"), "the forecast says what approving would add");
+  check(r.text.includes("proxy.backend") && r.text.includes("the preview stops at request 2"), "…field by field, and where the forecast stops");
   check(r.text.includes("Nothing waiting") === false, "…and does not also say nothing is waiting");
 }
 console.log("proposals — a failed one says who decided and what broke");

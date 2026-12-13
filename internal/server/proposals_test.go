@@ -353,3 +353,78 @@ func TestApproverKeyIsSetOnlyByTheReplay(t *testing.T) {
 		}
 	}
 }
+
+func (f *proposalFixture) get(t *testing.T, id string) apitypes.ProposalResp {
+	t.Helper()
+	w := f.do(t, f.pat, http.MethodGet, apitypes.ProposalsPath+"/"+id, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", w.Code, w.Body.String())
+	}
+	var p apitypes.ProposalResp
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// The preview is a forecast, and this is what keeps it honest: what it says
+// approval will change is what approval then changes.
+func TestProposalPreviewMatchesWhatApplies(t *testing.T) {
+	f := proposalServer(t)
+	p := f.propose(t, addOp(betaAdd))
+	preview := f.get(t, p.ID)
+	if preview.PreviewNote != "" || len(preview.Preview) != 1 {
+		t.Fatalf("preview: %q %+v", preview.PreviewNote, preview.Preview)
+	}
+	it := preview.Preview[0]
+	if it.Kind != "service" || it.Name != "dun-beta" || it.Change != "added" || len(it.Fields) == 0 {
+		t.Fatalf("preview item: %+v", it)
+	}
+	if f.hasService("dun-beta") {
+		t.Fatal("previewing changed the live config")
+	}
+
+	before := *f.s.cfg()
+	before.Services = append([]config.Service(nil), f.s.cfg().Services...)
+	if w := f.do(t, f.pat, http.MethodPost, apitypes.ProposalsPath+"/"+p.ID+"/approve", apitypes.ProposalApproveRequest{Code: f.code(t)}); w.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", w.Code, w.Body.String())
+	}
+	actual := diffConfig(&before, f.s.cfg())
+	if len(actual) != 1 || actual[0].Kind != it.Kind || actual[0].Name != it.Name || actual[0].Change != it.Change {
+		t.Fatalf("approval changed %+v; the preview said %+v", actual, preview.Preview)
+	}
+	gotFields := map[string]string{}
+	for _, fc := range diffFields([]byte("{}"), marshalServices(f.s.cfg())["dun-beta"]) {
+		gotFields[fc.Path] = fc.After
+	}
+	for _, fc := range it.Fields {
+		if gotFields[fc.Path] != fc.After {
+			t.Errorf("field %s: preview %q, applied %q", fc.Path, fc.After, gotFields[fc.Path])
+		}
+	}
+	if len(gotFields) != len(it.Fields) {
+		t.Errorf("preview listed %d fields, the applied service has %d", len(it.Fields), len(gotFields))
+	}
+	// A decided proposal carries no forecast.
+	if done := f.get(t, p.ID); len(done.Preview) != 0 {
+		t.Errorf("an applied proposal still shows a preview: %+v", done.Preview)
+	}
+}
+
+func TestProposalPreviewSaysWhatWouldFailAndWhereItStops(t *testing.T) {
+	f := proposalServer(t)
+	dup := f.propose(t, addOp(strings.Replace(betaAdd, "beta.example.com", "sprink.example.com", 1)))
+	if got := f.get(t, dup.ID); !strings.Contains(got.PreviewNote, "would fail") || !strings.Contains(got.PreviewNote, "sprink") {
+		t.Errorf("a duplicate domain: %q", got.PreviewNote)
+	}
+	mixed := f.propose(t, addOp(betaAdd), apitypes.ProposalOp{Method: "POST", Path: "/api/v1/domains/ssl/add", Body: json.RawMessage(`{"domain":"beta.example.com"}`)})
+	got := f.get(t, mixed.ID)
+	if !strings.Contains(got.PreviewNote, "stops at request 2") || len(got.Preview) != 1 {
+		t.Errorf("a mixed proposal: %q %+v", got.PreviewNote, got.Preview)
+	}
+	// The proposer is not shown the forecast: it is computed from the live config.
+	w := f.do(t, f.proposer, http.MethodGet, apitypes.ProposalsPath+"/"+mixed.ID, nil)
+	if strings.Contains(w.Body.String(), `"preview"`) {
+		t.Errorf("the proposer was shown a preview: %s", w.Body.String())
+	}
+}

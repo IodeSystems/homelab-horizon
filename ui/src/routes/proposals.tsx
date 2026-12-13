@@ -133,6 +133,59 @@ function OpBlock({ index, op, result }: { index: number; op: ProposalView["ops"]
   );
 }
 
+/** What approving would change, as hz forecasts it from the live config. */
+function PreviewBlock({ p }: { p: ProposalView }) {
+  const items = p.preview ?? [];
+  if (items.length === 0 && !p.previewNote) return null;
+  const failing = p.previewNote?.includes("would fail");
+  return (
+    <Box data-proposal-preview sx={{ borderLeft: 2, borderColor: failing ? "error.main" : "primary.main", pl: 1.5 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 600 }}>
+        What changes
+      </Typography>
+      {items.map((it) => (
+        <Box key={`${it.kind}:${it.name}`} sx={{ mt: 0.75 }}>
+          <Typography variant="body2">
+            <b>{it.change}</b> {it.kind}{" "}
+            <Box component="span" sx={{ fontFamily: "monospace" }}>
+              {it.name}
+            </Box>
+          </Typography>
+          {(it.fields ?? []).map((f) => (
+            <Box
+              key={f.path}
+              sx={{ display: "flex", gap: 1, fontSize: "0.78rem", fontFamily: "monospace", minWidth: 0, pl: 1.5 }}
+            >
+              <Box component="span" sx={{ color: "text.secondary", flexShrink: 0 }}>
+                {f.path}
+              </Box>
+              <Box component="span" sx={{ overflowWrap: "anywhere", minWidth: 0 }}>
+                {f.before ? (
+                  <>
+                    <Box component="span" sx={{ color: "error.light", textDecoration: "line-through" }}>
+                      {f.before}
+                    </Box>{" "}
+                    →{" "}
+                  </>
+                ) : null}
+                {f.after}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      ))}
+      {p.previewNote ? (
+        <Typography variant="body2" color={failing ? "error.main" : "text.secondary"} sx={{ mt: 0.75 }}>
+          {p.previewNote}
+        </Typography>
+      ) : null}
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+        A forecast from the config as it is now; hz checks again when you approve.
+      </Typography>
+    </Box>
+  );
+}
+
 function PendingCard({ p }: { p: ProposalView }) {
   const [code, setCode] = useState("");
   const [rejecting, setRejecting] = useState(false);
@@ -158,6 +211,7 @@ function PendingCard({ p }: { p: ProposalView }) {
             <OpBlock key={i} index={i} op={op} />
           ))}
         </Stack>
+        <PreviewBlock p={p} />
         <Typography variant="caption" color="text.secondary">
           {p.ops.length === 1 ? "This request runs" : `These ${p.ops.length} requests run in order`} as you when you
           approve, through the same checks as if you made {p.ops.length === 1 ? "it" : "them"} yourself.{" "}

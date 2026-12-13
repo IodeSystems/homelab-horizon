@@ -17,6 +17,7 @@ import (
 
 	"github.com/iodesystems/homelab-horizon/hzapi"
 	"github.com/iodesystems/homelab-horizon/internal/apitypes"
+	"github.com/iodesystems/homelab-horizon/internal/config"
 	"github.com/iodesystems/homelab-horizon/internal/db"
 )
 
@@ -144,6 +145,69 @@ func proposerTokenResp(t *db.ProposerToken) apitypes.ProposerTokenResp {
 	return out
 }
 
+// previewProposal forecasts what approving p would change, by running its
+// service adds against a copy of the live config with the same steps the add
+// handler takes (clean domains, serviceRequestToService, CheckAssignment,
+// applyManagedStaticRoot, AddService). Nothing is stored. The first op it
+// cannot simulate, or that would fail, ends the preview and says so.
+// TestProposalPreviewMatchesWhatApplies holds it to what approval really does.
+func (s *Server) previewProposal(p *db.Proposal) ([]apitypes.PendingItem, string) {
+	cur := s.cfg()
+	cp := *cur
+	cp.Services = append([]config.Service(nil), cur.Services...)
+	note := ""
+	for i, op := range p.Ops {
+		if op.Path != "/api/v1/services/add" {
+			note = fmt.Sprintf("the preview stops at request %d (%s %s): only service adds are simulated; its body above is what runs", i+1, op.Method, op.Path)
+			break
+		}
+		var req apitypes.ServiceRequest
+		if err := json.Unmarshal(op.Body, &req); err != nil {
+			note = fmt.Sprintf("request %d would fail: invalid JSON: %v", i+1, err)
+			break
+		}
+		var domains []string
+		for _, d := range req.Domains {
+			if d = strings.TrimSpace(d); d != "" {
+				domains = append(domains, d)
+			}
+		}
+		req.Domains = domains
+		if req.Name == "" || len(req.Domains) == 0 {
+			note = fmt.Sprintf("request %d would fail: Name and domains required", i+1)
+			break
+		}
+		svc := serviceRequestToService(&req)
+		if err := cp.CheckAssignment(svc.Name, svc.Project, svc.Environment); err != nil {
+			note = fmt.Sprintf("request %d would fail: %v", i+1, err)
+			break
+		}
+		applyManagedStaticRoot(&cp, svc.Proxy, svc.Name, req.Proxy)
+		if err := cp.AddService(svc); err != nil {
+			note = fmt.Sprintf("request %d would fail: %v", i+1, err)
+			break
+		}
+	}
+	items := diffConfig(cur, &cp)
+	after := marshalServices(&cp)
+	for i := range items {
+		// An added service has no "fields" in the pending view; here its
+		// values ARE the change, so list them.
+		if items[i].Kind == "service" && items[i].Change == "added" {
+			items[i].Fields = diffFields([]byte("{}"), after[items[i].Name])
+		}
+	}
+	return items, note
+}
+
+// withPreview fills the forecast in for a pending proposal shown to an admin.
+func (s *Server) withPreview(r *http.Request, p *db.Proposal, out apitypes.ProposalResp) apitypes.ProposalResp {
+	if p.State == db.ProposalPending && s.isAdmin(r) {
+		out.Preview, out.PreviewNote = s.previewProposal(p)
+	}
+	return out
+}
+
 // GET  /api/v1/proposals  — admin: every proposal; proposer: its own.
 // POST /api/v1/proposals  — proposer only: file one.
 func (s *Server) handleAPIProposals(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +233,7 @@ func (s *Server) handleAPIProposals(w http.ResponseWriter, r *http.Request) {
 		}
 		out := apitypes.ProposalListResp{Proposals: []apitypes.ProposalResp{}}
 		for i := range list {
-			out.Proposals = append(out.Proposals, proposalResp(&list[i]))
+			out.Proposals = append(out.Proposals, s.withPreview(r, &list[i], proposalResp(&list[i])))
 		}
 		writeJSON(w, out)
 	case http.MethodPost:
@@ -266,7 +330,7 @@ func (s *Server) handleAPIProposal(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, proposalResp(p))
+		writeJSON(w, s.withPreview(r, p, proposalResp(p)))
 	case action == "approve" && r.Method == http.MethodPost:
 		s.approveProposal(w, r, id)
 	case action == "reject" && r.Method == http.MethodPost:

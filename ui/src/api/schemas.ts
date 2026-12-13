@@ -717,6 +717,8 @@ export const ProposalRespSchema = z.object({
   note: z.string().optional(),
   result: z.array(ProposalOpResultSchema).optional(),
   syncStarted: z.boolean().optional(),
+  preview: z.array(PendingItemSchema).optional(),
+  previewNote: z.string().optional(),
 });
 
 export const ProposalListRespSchema = z.object({
