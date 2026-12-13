@@ -81,6 +81,7 @@ COMMANDS
                                      Propose a change for a person to approve with their
                                      code (HZ_TOKEN=hz_prop_…), or decide one (OTP=<code>).
                                      'hz proposal' for detail
+  admin-token rotate                 Replace the shared admin token (OTP=<code>)
   domain list [--json]               List every known domain: service, zone, HTTPS coverage, cert
   domain ssl add <domain>...         Give domains HTTPS (adds the SubZone that covers them)
   domain ssl rm <domain>... --confirm
@@ -553,6 +554,8 @@ func dispatch(c *client, cmd string, rest []string) error {
 		err = runSegment(c, rest)
 	case "proposal", "proposals":
 		err = runProposal(c, rest)
+	case "admin-token":
+		err = runAdminToken(c, rest)
 	case "feed":
 		err = runFeed(c, rest)
 	case "lines":

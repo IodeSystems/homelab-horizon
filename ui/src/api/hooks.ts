@@ -28,6 +28,7 @@ import type {
   ServiceAssignResp,
   DNSRecordSetRequest,
   DNSRecordSetResponse,
+  AdminTokenRotateResp,
 } from "./generated-types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -1491,6 +1492,19 @@ export function useUpdateMFASettings() {
       qc.invalidateQueries({ queryKey: ["mfa", "settings"] });
       qc.invalidateQueries({ queryKey: ["vpn", "peers"] });
     },
+  });
+}
+
+// Rotating the shared admin token. Needs the signed-in person's current code:
+// the endpoint refuses the shared token itself, so a leaked token cannot lock
+// its owner out. The new token comes back once and is never stored here.
+export function useRotateAdminToken() {
+  return useMutation({
+    mutationFn: (code: string) =>
+      apiFetch<AdminTokenRotateResp>("/admin-token/rotate", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }),
   });
 }
 

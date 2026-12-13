@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +36,7 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	}
 	data, _, err := BuildBackupZip(r.Context(), ExportSource{
 		Config:     s.cfg(),
-		AdminToken: s.adminToken,
+		AdminToken: s.adminTok(),
 		BuildDir:   s.buildDir,
 		DB:         s.users,
 		HZVersion:  s.version,
@@ -282,7 +281,7 @@ func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
 	res, err := ImportBackupFiles(r.Context(), files, ImportTarget{
 		ConfigPath:  s.configPath,
 		OnConfig:    func(c *config.Config) { s.config.Store(c) },
-		OnToken:     func(tok string) { s.adminToken = tok },
+		OnToken:     func(tok string) { s.setAdminToken(tok) },
 		OnWireGuard: func() error { return s.wg.Load() },
 		DBPath:      func(*config.Config) string { return s.cfg().UsersDBPath() },
 		BuildDir:    func(*config.Config) string { return s.buildDir },
@@ -537,8 +536,7 @@ func (s *Server) backupAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		// is empty, and is compared in constant time.
 		// Header only: a ?token= would put it in access logs.
 		tok, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if isBearer && tok != "" && s.adminToken != "" && !s.cfg().AdminTokenDisabled &&
-			subtle.ConstantTimeCompare([]byte(tok), []byte(s.adminToken)) == 1 {
+		if isBearer && !s.cfg().AdminTokenDisabled && s.adminTokenMatches(tok) {
 			next(w, r)
 			return
 		}

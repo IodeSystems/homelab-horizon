@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/subtle"
 	"net/http"
 	"regexp"
 	"strings"
@@ -64,8 +63,7 @@ func (s *Server) requireInstallGrant(w http.ResponseWriter, r *http.Request) boo
 	// working — that command already carries it. isAdmin does not check it
 	// (backupAuthMiddleware adds it separately), so compare here, and honour
 	// the switch that turns the shared token off.
-	if tok != "" && !s.cfg().AdminTokenDisabled &&
-		subtle.ConstantTimeCompare([]byte(tok), []byte(s.adminToken)) == 1 {
+	if !s.cfg().AdminTokenDisabled && s.adminTokenMatches(tok) {
 		return true
 	}
 

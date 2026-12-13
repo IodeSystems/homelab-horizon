@@ -128,6 +128,19 @@ console.log("· no token: no remove control, and the field still renders");
 }
 
 // ---------------------------------------------------------------------------
+console.log("· the admin token can be rotated, with a code, and nothing shows a token before");
+// ---------------------------------------------------------------------------
+{
+  const r = await at("/settings", { url: "", hasNtfyToken: false });
+  const block = r.html.split("data-rotate-admin-token")[1] ?? "";
+  check(block !== "", "the System tab has a Rotate the admin token block");
+  check(/autoComplete="one-time-code"/.test(block) && /inputMode="numeric"/.test(block), "its code field is a one-time-code field, numeric on a phone");
+  const btn = block.match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Rotate admin token/)?.[0] ?? "";
+  check(btn !== "" && /\sdisabled=""/.test(btn), "Rotate waits for a 6-digit code");
+  check(!block.includes("data-rotated"), "no token is shown until a rotation happens");
+}
+
+// ---------------------------------------------------------------------------
 console.log(`\n${checks - failures}/${checks} checks passed`);
 if (failures > 0) {
   throw new Error(`${failures} settings render check(s) failed`);

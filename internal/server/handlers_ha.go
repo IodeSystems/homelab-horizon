@@ -233,7 +233,7 @@ func (s *Server) handleAPIHACreateJoinToken(w http.ResponseWriter, r *http.Reque
 		PrimaryWGAddr:     primaryWGAddr + ":" + listenPort,
 		PrimaryVPNRange:   cfg.VPNRange,
 		PrimaryListenPort: listenPort,
-		AdminToken:        s.adminToken,
+		AdminToken:        s.adminTok(),
 	}
 
 	// For site-to-site, we need the primary's s2s info

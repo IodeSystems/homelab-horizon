@@ -429,5 +429,5 @@ func jsonResult(v any) (*mcp.CallToolResult, error) {
 
 // GetAdminToken returns the server's admin token for MCP authentication.
 func (s *Server) GetAdminToken() string {
-	return s.adminToken
+	return s.adminTok()
 }

@@ -13,7 +13,7 @@ func (s *Server) handleAuth(w http.ResponseWriter, r *http.Request) {
 
 	token := strings.TrimSpace(r.FormValue("token"))
 
-	if token == s.adminToken {
+	if s.adminTokenMatches(token) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session",
 			Value:    s.signCookie("admin"),

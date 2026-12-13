@@ -87,6 +87,7 @@ func newRoot() *cobra.Command {
 		newIAMPolicyCmd(),
 		newShowSystemdCmd(&opts),
 		newTokenCmd(&opts),
+		newAdminTokenCmd(&opts),
 		newUserCmd(&opts),
 		newSyncCmd(&opts),
 		newVPNCmd(&opts),

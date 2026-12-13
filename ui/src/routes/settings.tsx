@@ -36,6 +36,7 @@ import {
   useMFASettings,
   useMFAExceptionRevoke,
   useDisableAdminToken,
+  useRotateAdminToken,
   useProjects,
   useSettings,
   useUpdateMFASettings,
@@ -614,7 +615,104 @@ function AdminAccessSection({ vpnAdmins }: { vpnAdmins?: string[] }) {
       >
         {disable.isPending ? "Disabling..." : "Disable admin token"}
       </Button>
+      <RotateAdminToken />
     </Paper>
+  );
+}
+
+/**
+ * Replace the shared admin token. Needs your own account and its current
+ * code: the shared token cannot rotate itself, or whoever holds a leaked one
+ * could lock you out. The new token is shown here once and kept nowhere in
+ * the page.
+ */
+function RotateAdminToken() {
+  const rotate = useRotateAdminToken();
+  const [code, setCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const fresh = rotate.data;
+  return (
+    <Box data-rotate-admin-token sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+        Rotate the admin token
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: "72ch" }}>
+        A new token replaces the old one at once. The old one stops working, every
+        browser signed in with it is signed out, and anything that holds it (your
+        password manager, <code>~/.hz_config</code>, MCP clients) needs the new one.
+        Your account and personal tokens are not affected.
+      </Typography>
+      {fresh ? (
+        <Alert severity="success" data-rotated sx={{ "& .MuiAlert-message": { minWidth: 0, flex: 1 } }}>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            <strong>Rotated.</strong> This is the only time hz shows the new token:
+          </Typography>
+          <Box
+            component="code"
+            sx={{ display: "block", p: 1, mb: 1, bgcolor: surface.code, borderRadius: 1, overflowWrap: "anywhere", fontSize: "0.85rem" }}
+          >
+            {fresh.token}
+          </Box>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => {
+              void navigator.clipboard?.writeText(fresh.token).then(() => setCopied(true));
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </Button>
+          <Typography variant="body2" sx={{ mt: 1.5 }}>
+            Update:
+          </Typography>
+          <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.25rem" }}>
+            {fresh.update.map((u) => (
+              <li key={u}>
+                <Typography variant="body2">{u}</Typography>
+              </li>
+            ))}
+          </ul>
+          {fresh.disabled && (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              The shared token is disabled, so this one works only after a console{" "}
+              <code>-enable-admin-token</code>.
+            </Typography>
+          )}
+        </Alert>
+      ) : (
+        <Box
+          component="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            rotate.mutate(code.trim(), { onSettled: () => setCode("") });
+          }}
+          sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}
+        >
+          <TextField
+            size="small"
+            label="Your code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            slotProps={{ htmlInput: { inputMode: "numeric", autoComplete: "one-time-code", "aria-label": "Your code" } }}
+            sx={{ width: { xs: "100%", sm: "12rem" } }}
+          />
+          <Button
+            type="submit"
+            variant="contained"
+            color="warning"
+            disabled={code.trim().length !== 6 || rotate.isPending}
+            sx={{ width: { xs: "100%", sm: "auto" } }}
+          >
+            {rotate.isPending ? "Rotating…" : "Rotate admin token"}
+          </Button>
+          {rotate.isError && (
+            <Alert severity="error" sx={{ width: "100%" }}>
+              {rotate.error instanceof Error ? rotate.error.message : "Could not rotate"}
+            </Alert>
+          )}
+        </Box>
+      )}
+    </Box>
   );
 }
 

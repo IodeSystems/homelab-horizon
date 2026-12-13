@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/subtle"
 	"net/http"
 
 	"github.com/iodesystems/homelab-horizon/internal/agent"
@@ -44,7 +43,7 @@ func (s *Server) agentCaller(r *http.Request) (string, bool) {
 	// day somebody "simplifies" enrolment by reusing the admin token, the
 	// check refuses instead of quietly becoming the widening this file exists
 	// to avoid.
-	if s.adminToken != "" && subtle.ConstantTimeCompare([]byte(secret), []byte(s.adminToken)) == 1 {
+	if s.adminTokenMatches(secret) {
 		return "", false
 	}
 

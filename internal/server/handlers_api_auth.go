@@ -110,7 +110,7 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if token == s.adminToken {
+	if s.adminTokenMatches(token) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session",
 			Value:    s.signCookie("admin"),

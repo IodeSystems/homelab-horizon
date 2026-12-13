@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -279,7 +278,11 @@ type Server struct {
 	vpnLn     atomic.Pointer[vpnListener]
 	vpnListen func(network, addr string) (net.Listener, error)
 
+	// adminToken is the shared admin token. Read it through adminTok(): it can
+	// be rotated while hz serves (admin_token_rotate.go). Tests that build a
+	// Server literal set the field directly, which is safe before it serves.
 	adminToken    string
+	adminTokenMu  sync.RWMutex
 	csrfSecret    string
 	dryRun        bool
 	version       string
@@ -725,7 +728,7 @@ func generateToken(length int) string {
 }
 
 func (s *Server) signCookie(value string) string {
-	h := hmac.New(sha256.New, []byte(s.adminToken))
+	h := hmac.New(sha256.New, []byte(s.adminTok()))
 	h.Write([]byte(value))
 	sig := base64.StdEncoding.EncodeToString(h.Sum(nil))
 	return value + "|" + sig
@@ -738,7 +741,7 @@ func (s *Server) verifyCookie(cookie string) (string, bool) {
 	}
 	value, sig := parts[0], parts[1]
 
-	h := hmac.New(sha256.New, []byte(s.adminToken))
+	h := hmac.New(sha256.New, []byte(s.adminTok()))
 	h.Write([]byte(value))
 	expected := base64.StdEncoding.EncodeToString(h.Sum(nil))
 
@@ -878,8 +881,7 @@ func (s *Server) mcpAuthMiddleware(next http.Handler) http.Handler {
 		auth := r.Header.Get("Authorization")
 		const prefix = "Bearer "
 		tok := strings.TrimPrefix(auth, prefix)
-		if !strings.HasPrefix(auth, prefix) || tok == "" || s.adminToken == "" ||
-			subtle.ConstantTimeCompare([]byte(tok), []byte(s.adminToken)) != 1 {
+		if !strings.HasPrefix(auth, prefix) || !s.adminTokenMatches(tok) {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -1398,6 +1400,7 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/mfa/grant-session", s.handleAPIMFAGrantSession)
 	mux.HandleFunc("/api/v1/mfa/revoke-session", s.handleAPIMFARevokeSession)
 	mux.HandleFunc("/api/v1/admin-token/disable", s.handleAPIAdminTokenDisable)
+	mux.HandleFunc(apitypes.AdminTokenRotatePath, s.handleAPIAdminTokenRotate)
 	mux.HandleFunc("/api/v1/account/peers", s.handleAPIAccountPeers)
 	mux.HandleFunc("/api/v1/account/peers/claim", s.handleAPIAccountPeerOwnership)
 	mux.HandleFunc("/api/v1/account/peers/release", s.handleAPIAccountPeerOwnership)
