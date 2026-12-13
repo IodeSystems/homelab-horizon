@@ -164,3 +164,56 @@ func TestAdminTokenHasOneReaderAndOneComparison(t *testing.T) {
 		t.Fatalf("scanned %d files: the glob is not looking at the package", checked)
 	}
 }
+
+// The admin's roll of a service token, and the same through a proposal: the
+// case of dun-beta (2026-12-13), whose token an agent had seen and so should
+// not be the one to authenticate with it.
+func TestAServiceTokenRotatesWithoutTheTokenAndOnlyTheApproverSeesIt(t *testing.T) {
+	f := proposalServer(t)
+	tokenOf := func(name string) string {
+		for _, s := range f.s.cfg().Services {
+			if s.Name == name {
+				return s.Token
+			}
+		}
+		return ""
+	}
+	f.s.cfg().Services[0].Token = "old-sprink-token"
+
+	body := apitypes.ServiceTokenRotateRequest{Name: "sprink"}
+	if w := f.do(t, f.proposer, http.MethodPost, apitypes.ServiceTokenRotatePath, body); w.Code != http.StatusUnauthorized {
+		t.Errorf("a proposer rotated directly: %d", w.Code)
+	}
+	if w := f.do(t, "old-sprink-token", http.MethodPost, apitypes.ServiceTokenRotatePath, body); w.Code != http.StatusUnauthorized {
+		t.Errorf("the service token used the admin path: %d", w.Code)
+	}
+	if w := f.do(t, f.pat, http.MethodPost, apitypes.ServiceTokenRotatePath, apitypes.ServiceTokenRotateRequest{Name: "nope"}); w.Code != http.StatusNotFound {
+		t.Errorf("an unknown service: %d", w.Code)
+	}
+	w := f.do(t, f.pat, http.MethodPost, apitypes.ServiceTokenRotatePath, body)
+	var got apitypes.TokenRollResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != http.StatusOK || got.Token == "" || got.Token == "old-sprink-token" || tokenOf("sprink") != got.Token {
+		t.Fatalf("admin rotate: %d %s (stored %q)", w.Code, w.Body.String(), tokenOf("sprink"))
+	}
+	if f.s.findServiceByToken("old-sprink-token") >= 0 {
+		t.Error("the old token still names the service")
+	}
+
+	// Through a proposal: approved with a code, applied, and the proposer
+	// reads that it worked, never what the new token is.
+	before := tokenOf("sprink")
+	raw, _ := json.Marshal(body)
+	p := f.propose(t, apitypes.ProposalOp{Method: http.MethodPost, Path: apitypes.ServiceTokenRotatePath, Body: raw})
+	if w := f.do(t, f.pat, http.MethodPost, apitypes.ProposalsPath+"/"+p.ID+"/approve", apitypes.ProposalApproveRequest{Code: f.code(t)}); w.Code != http.StatusOK {
+		t.Fatalf("approve: %d %s", w.Code, w.Body.String())
+	}
+	after := tokenOf("sprink")
+	if after == "" || after == before {
+		t.Fatal("the approved rotation did not rotate")
+	}
+	r := f.do(t, f.proposer, http.MethodGet, apitypes.ProposalsPath+"/"+p.ID, nil)
+	if strings.Contains(r.Body.String(), after) || !strings.Contains(r.Body.String(), `"status":200`) {
+		t.Errorf("the proposer's read: %s", r.Body.String())
+	}
+}

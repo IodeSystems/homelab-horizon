@@ -44,10 +44,11 @@ import (
 // sign in, nothing that touches credentials. Widen it deliberately, one
 // endpoint at a time, with a test.
 var proposalOps = map[string][]string{
-	"/api/v1/services/add":    {http.MethodPost},
-	"/api/v1/services/edit":   {http.MethodPost, http.MethodPut},
-	"/api/v1/services/assign": {http.MethodPost},
-	"/api/v1/domains/ssl/add": {http.MethodPost},
+	"/api/v1/services/add":          {http.MethodPost},
+	"/api/v1/services/edit":         {http.MethodPost, http.MethodPut},
+	"/api/v1/services/assign":       {http.MethodPost},
+	"/api/v1/domains/ssl/add":       {http.MethodPost},
+	"/api/v1/services/token/rotate": {http.MethodPost},
 }
 
 // proposalOpAllowed reports whether a proposal may make this request.

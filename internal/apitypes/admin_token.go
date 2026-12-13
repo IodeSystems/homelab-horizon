@@ -18,3 +18,12 @@ type AdminTokenRotateResp struct {
 	Disabled  bool     `json:"disabled"`
 	Update    []string `json:"update"`
 }
+
+// ServiceTokenRotatePath: an admin rolls a service's token (POST). The
+// response is a TokenRollResponse.
+const ServiceTokenRotatePath = "/api/v1/services/token/rotate"
+
+// ServiceTokenRotateRequest names the service whose token is replaced.
+type ServiceTokenRotateRequest struct {
+	Name string `json:"name"`
+}

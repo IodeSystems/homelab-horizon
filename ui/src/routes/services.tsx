@@ -64,6 +64,7 @@ import {
   useServiceDeletePreview,
   orphansNeedingDecision,
   useServiceIntegration,
+  useRotateServiceToken,
   useSettings,
   useZones,
   useAddDomainSSL,
@@ -1485,6 +1486,8 @@ function IntegrationDialog({
   onClose: () => void;
 }) {
   const { data, isLoading } = useServiceIntegration(open ? serviceName : "");
+  const rotate = useRotateServiceToken();
+  const [confirmRotate, setConfirmRotate] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = (text: string) => {
@@ -1545,10 +1548,39 @@ function IntegrationDialog({
         ) : null}
       </DialogContent>
       <DialogActions>
+        {rotate.isSuccess && !copied && (
+          <Typography variant="body2" color="success.main" sx={{ mr: 2 }} data-token-rotated>
+            New token: the snippet above has it. The old one no longer works.
+          </Typography>
+        )}
+        {rotate.isError && (
+          <Typography variant="body2" color="error" sx={{ mr: 2 }}>
+            {rotate.error instanceof Error ? rotate.error.message : "Could not rotate"}
+          </Typography>
+        )}
         {copied && (
           <Typography variant="body2" color="success.main" sx={{ mr: 2 }}>
             Copied!
           </Typography>
+        )}
+        {/* Two steps: rotating breaks whatever uses the token until it is
+            given the new one, so the first click only says so. */}
+        {data && (
+          <Button
+            color="warning"
+            disabled={rotate.isPending}
+            title="Give this service a new token. Whatever uses the old one stops working until it gets the new one."
+            onClick={() => {
+              if (!confirmRotate) {
+                setConfirmRotate(true);
+                return;
+              }
+              setConfirmRotate(false);
+              rotate.mutate(serviceName);
+            }}
+          >
+            {rotate.isPending ? "Rotating…" : confirmRotate ? "Rotate: the old token stops working" : "Rotate token"}
+          </Button>
         )}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>

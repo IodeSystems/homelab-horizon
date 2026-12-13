@@ -9,7 +9,7 @@ answer. Every row is checked against the code, not recalled.
 | **Shared admin token** (`<config>.token`) | the operator's password manager, `~/.hz_config`, MCP clients | Settings → System → *Rotate the admin token*, or `OTP=<code> hz admin-token rotate`: named admin + current code, at once. Console: `homelab-horizon admin-token rotate`, then restart | at once (web, CLI); at restart (console) |
 | Personal API token (`hz_pat_`) | a person's scripts | Account → API tokens: create a new one, revoke the old | on revoke |
 | Proposer token (`hz_prop_`) | an agent | Proposals → *Who can propose*: revoke, mint again | on revoke |
-| Service token (hz-client) | a service's deploy | `hz-client token roll` (`POST /api/token/roll`, with the token itself) | at once: one token per service after a roll |
+| Service token (hz-client) | a service's deploy | its holder: `hz-client token roll` (`POST /api/token/roll`). An admin, without the token: the service's Integration dialog → *Rotate token* (`POST /api/v1/services/token/rotate`), which a proposal may also ask for | at once: one token per service after a roll |
 | Build agent (`hzb_`) | a build host | mint again under the same name (`rotated: true`) | at once |
 | hz instance (`hzi_`) | a nested hz | mint again (`POST /api/v1/machines/hz-token`): the stored digest is replaced | at once |
 | Outside vantage probe token | a remote probe | a new token, saved on the vantage | when saved |

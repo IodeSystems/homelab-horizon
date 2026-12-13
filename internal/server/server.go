@@ -1401,6 +1401,7 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/mfa/revoke-session", s.handleAPIMFARevokeSession)
 	mux.HandleFunc("/api/v1/admin-token/disable", s.handleAPIAdminTokenDisable)
 	mux.HandleFunc(apitypes.AdminTokenRotatePath, s.handleAPIAdminTokenRotate)
+	mux.HandleFunc(apitypes.ServiceTokenRotatePath, s.handleAPIServiceTokenRotate)
 	mux.HandleFunc("/api/v1/account/peers", s.handleAPIAccountPeers)
 	mux.HandleFunc("/api/v1/account/peers/claim", s.handleAPIAccountPeerOwnership)
 	mux.HandleFunc("/api/v1/account/peers/release", s.handleAPIAccountPeerOwnership)

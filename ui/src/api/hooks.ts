@@ -313,6 +313,20 @@ export function useServiceIntegration(name: string) {
   });
 }
 
+// Roll a service's token from the admin side, without the token: for one
+// that leaked. The integration snippet carries the token, so it is refetched.
+export function useRotateServiceToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiFetch<{ service: string; token: string }>("/services/token/rotate", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: (_r, name) => qc.invalidateQueries({ queryKey: ["services", "integration", name] }),
+  });
+}
+
 // --- Mutation types ---
 
 export interface ServiceMutationInput {

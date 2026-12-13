@@ -25,6 +25,17 @@ export interface AdminTokenRotateResp {
   disabled: boolean;
   update: string[];
 }
+/**
+ * ServiceTokenRotatePath: an admin rolls a service's token (POST). The
+ * response is a TokenRollResponse.
+ */
+export const ServiceTokenRotatePath = "/api/v1/services/token/rotate";
+/**
+ * ServiceTokenRotateRequest names the service whose token is replaced.
+ */
+export interface ServiceTokenRotateRequest {
+  name: string;
+}
 
 //////////
 // source: agent_observed.go

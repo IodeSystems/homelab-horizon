@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -41,6 +43,25 @@ func (s *Server) handleTokenAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := s.cfg().Services[idx].Name
+	next, err := s.rollServiceToken(name, func(svc *config.Service) bool { return serviceHasToken(svc, token) })
+	if errors.Is(err, errTokenGone) {
+		http.Error(w, "invalid token (rolled meanwhile?)", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		http.Error(w, "saving the new token: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	slog.Info("service token rolled by its holder", "service", name, "from", s.getClientIP(r))
+	writeJSON(w, apitypes.TokenRollResponse{Service: name, Token: next})
+}
+
+var errTokenGone = errors.New("no such service, or its token changed meanwhile")
+
+// rollServiceToken gives service name a new token, if still(svc) holds for it
+// at the moment of the write. The old token, and a legacy deploy token, stop
+// working at once: one credential per service after a roll.
+func (s *Server) rollServiceToken(name string, still func(*config.Service) bool) (string, error) {
 	next := config.GenerateDeployToken()
 	rolled := false
 	err := s.updateConfig(func(cfg *config.Config) {
@@ -50,15 +71,14 @@ func (s *Server) handleTokenAPI(w http.ResponseWriter, r *http.Request) {
 		cfg.Services = slices.Clone(cfg.Services)
 		for i := range cfg.Services {
 			svc := &cfg.Services[i]
-			// Still this service's token? Two rolls with one token race;
-			// the second finds it gone and is refused.
-			if svc.Name != name || !serviceHasToken(svc, token) {
+			// Two rolls racing: the second finds the token gone and is refused.
+			if svc.Name != name || !still(svc) {
 				continue
 			}
 			svc.Token = next
 			if svc.Proxy != nil && svc.Proxy.Deploy != nil && svc.Proxy.Deploy.Token != "" {
 				p, d := *svc.Proxy, *svc.Proxy.Deploy
-				d.Token = "" // one credential per service after a roll
+				d.Token = ""
 				p.Deploy = &d
 				svc.Proxy = &p
 			}
@@ -67,13 +87,44 @@ func (s *Server) handleTokenAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	if err != nil {
-		http.Error(w, "saving the new token: "+err.Error(), http.StatusInternalServerError)
-		return
+		return "", err
 	}
 	if !rolled {
-		http.Error(w, "invalid token (rolled meanwhile?)", http.StatusUnauthorized)
+		return "", errTokenGone
+	}
+	return next, nil
+}
+
+// POST /api/v1/services/token/rotate {name} — admin.
+//
+// The admin's way to roll a service's token, for when the token itself is
+// not at hand or must not be used: it leaked, or whoever saw it should not
+// authenticate with it. Allowed in a proposal, so an agent can ask for it and
+// a person approves with a code; the new token then reaches the approver
+// only (a proposer reads statuses, never a successful response).
+func (s *Server) handleAPIServiceTokenRotate(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
-	slog.Info("service token rolled by its holder", "service", name, "from", s.getClientIP(r))
-	writeJSON(w, apitypes.TokenRollResponse{Service: name, Token: next})
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	var req apitypes.ServiceTokenRotateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || strings.TrimSpace(req.Name) == "" {
+		writeJSONError(w, http.StatusBadRequest, "name of the service is required")
+		return
+	}
+	next, err := s.rollServiceToken(strings.TrimSpace(req.Name), func(*config.Service) bool { return true })
+	if errors.Is(err, errTokenGone) {
+		writeJSONError(w, http.StatusNotFound, "no service named "+req.Name)
+		return
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "saving the new token: "+err.Error())
+		return
+	}
+	slog.Info("service token rotated by an admin", "service", req.Name, "by", s.adminActor(r))
+	writeJSON(w, apitypes.TokenRollResponse{Service: req.Name, Token: next})
 }
