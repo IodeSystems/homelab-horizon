@@ -121,13 +121,16 @@ console.log("proposals — a pending proposal shows what it would do and asks fo
   check(r.html.includes('data-proposal="prp_pending"'), "the pending proposal is on the page");
   check(r.text.includes("beta route for dun") && r.text.includes("the dun session asked for a staging route"), "with its title and reason");
   check(r.text.includes("proposed by claude"), "…who asked");
-  check(r.text.includes("/api/v1/services/add") && r.text.includes('"backend": "192.168.1.160:7491"'), "…and the request it would make, body and all");
+  check(r.text.includes("/api/v1/services/add"), "…and the request it would make");
   check(r.html.includes('autoComplete="one-time-code"') && r.html.includes('inputMode="numeric"'), "the code field is a one-time-code field, numeric on a phone");
   const approveBtn = r.html.match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Approve/)?.[0] ?? "";
   check(approveBtn !== "" && /\sdisabled=""/.test(approveBtn), `Approve waits for a code (${approveBtn ? "found the button" : "no button found"})`);
   check(r.text.includes("A sync follows"), "it says a sync follows");
   check(r.html.includes("data-proposal-preview") && r.text.includes("added service dun-beta"), "the forecast says what approving would add");
   check(r.text.includes("proxy.backend") && r.text.includes("the preview stops at request 2"), "…field by field, and where the forecast stops");
+  // The previewed request's raw body is folded (the preview says it plainly);
+  // the one the preview stopped at is open, because nothing else explains it.
+  check(!r.text.includes('"backend": "192.168.1.160:7491"'), "a previewed request starts folded");
   check(r.text.includes("Nothing waiting") === false, "…and does not also say nothing is waiting");
 }
 console.log("proposals — a failed one says who decided and what broke");

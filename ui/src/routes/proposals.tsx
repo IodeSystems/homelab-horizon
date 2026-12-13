@@ -95,9 +95,23 @@ function Code({ text }: { text: string }) {
   );
 }
 
-/** One request the proposal would make. Open by default: it IS the proposal. */
-function OpBlock({ index, op, result }: { index: number; op: ProposalView["ops"][number]; result?: { status: number; body: string } }) {
-  const [open, setOpen] = useState(true);
+/**
+ * One request the proposal would make. Open by default, since it IS the
+ * proposal, unless a preview already says what it changes in plain terms: then
+ * the raw body is one tap away instead of a scroll box inside the page.
+ */
+function OpBlock({
+  index,
+  op,
+  result,
+  folded = false,
+}: {
+  index: number;
+  op: ProposalView["ops"][number];
+  result?: { status: number; body: string };
+  folded?: boolean;
+}) {
+  const [open, setOpen] = useState(!folded);
   const failed = result && (result.status < 200 || result.status >= 300);
   return (
     <Box data-proposal-op={index + 1}>
@@ -116,7 +130,7 @@ function OpBlock({ index, op, result }: { index: number; op: ProposalView["ops"]
           {open ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
         </IconButton>
       </Box>
-      <Collapse in={open}>
+      <Collapse in={open} unmountOnExit>
         <Box sx={{ mt: 0.75 }}>
           {op.body !== undefined ? <Code text={pretty(op.body)} /> : null}
           {failed ? (
@@ -131,6 +145,17 @@ function OpBlock({ index, op, result }: { index: number; op: ProposalView["ops"]
       </Collapse>
     </Box>
   );
+}
+
+/**
+ * How many leading requests the preview covers: the service adds before the
+ * request it stopped at (its note names that one), or all of them.
+ */
+function previewed(p: ProposalView): number {
+  if (!p.preview?.length) return 0;
+  const stop = p.previewNote?.match(/at request (\d+)|request (\d+) would fail/);
+  const n = stop ? Number(stop[1] ?? stop[2]) - 1 : p.ops.length;
+  return p.previewNote?.includes("would fail") ? 0 : n;
 }
 
 /** What approving would change, as hz forecasts it from the live config. */
@@ -208,7 +233,7 @@ function PendingCard({ p }: { p: ProposalView }) {
         <Typography variant="body2">{p.reason}</Typography>
         <Stack spacing={1.25}>
           {p.ops.map((op, i) => (
-            <OpBlock key={i} index={i} op={op} />
+            <OpBlock key={i} index={i} op={op} folded={i < previewed(p)} />
           ))}
         </Stack>
         <PreviewBlock p={p} />
