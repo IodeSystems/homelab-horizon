@@ -200,10 +200,25 @@ func (s *Server) previewProposal(p *db.Proposal) ([]apitypes.PendingItem, string
 	return items, note
 }
 
-// withPreview fills the forecast in for a pending proposal shown to an admin.
-func (s *Server) withPreview(r *http.Request, p *db.Proposal, out apitypes.ProposalResp) apitypes.ProposalResp {
-	if p.State == db.ProposalPending && s.isAdmin(r) {
-		out.Preview, out.PreviewNote = s.previewProposal(p)
+// forViewer shapes a proposal for whoever asked. An admin gets the forecast
+// for a pending one, and every request's response in full.
+//
+// A proposer gets each request's status, and the body only of a request that
+// FAILED (the error it needs to fix the proposal). A successful response is
+// what the handler hands an admin, and some carry credentials: adding a
+// service returns that service's integration token. A proposer token holds no
+// authority, so it must not come out of an approval holding one.
+func (s *Server) forViewer(r *http.Request, p *db.Proposal, out apitypes.ProposalResp) apitypes.ProposalResp {
+	if s.isAdmin(r) {
+		if p.State == db.ProposalPending {
+			out.Preview, out.PreviewNote = s.previewProposal(p)
+		}
+		return out
+	}
+	for i := range out.Result {
+		if out.Result[i].Status >= 200 && out.Result[i].Status < 300 {
+			out.Result[i].Body = ""
+		}
 	}
 	return out
 }
@@ -233,7 +248,7 @@ func (s *Server) handleAPIProposals(w http.ResponseWriter, r *http.Request) {
 		}
 		out := apitypes.ProposalListResp{Proposals: []apitypes.ProposalResp{}}
 		for i := range list {
-			out.Proposals = append(out.Proposals, s.withPreview(r, &list[i], proposalResp(&list[i])))
+			out.Proposals = append(out.Proposals, s.forViewer(r, &list[i], proposalResp(&list[i])))
 		}
 		writeJSON(w, out)
 	case http.MethodPost:
@@ -330,7 +345,7 @@ func (s *Server) handleAPIProposal(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, s.withPreview(r, p, proposalResp(p)))
+		writeJSON(w, s.forViewer(r, p, proposalResp(p)))
 	case action == "approve" && r.Method == http.MethodPost:
 		s.approveProposal(w, r, id)
 	case action == "reject" && r.Method == http.MethodPost:

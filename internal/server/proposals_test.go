@@ -428,3 +428,44 @@ func TestProposalPreviewSaysWhatWouldFailAndWhereItStops(t *testing.T) {
 		t.Errorf("the proposer was shown a preview: %s", w.Body.String())
 	}
 }
+
+// An approval must not hand the proposer what the handler hands an admin:
+// adding a service answers with the service's integration token. Found live,
+// 2026-12-13: the first real proposal's result carried dun-beta's token back
+// to the proposer token that filed it.
+func TestProposerNeverReadsASuccessfulResponse(t *testing.T) {
+	f := proposalServer(t)
+	p := f.propose(t, addOp(betaAdd), addOp(betaAdd)) // the second fails: duplicate
+	w := f.do(t, f.pat, http.MethodPost, apitypes.ProposalsPath+"/"+p.ID+"/approve", apitypes.ProposalApproveRequest{Code: f.code(t)})
+	var admin apitypes.ProposalResp
+	_ = json.Unmarshal(w.Body.Bytes(), &admin)
+	if len(admin.Result) != 2 || admin.Result[0].Status != 200 || !strings.Contains(admin.Result[0].Body, `"token"`) {
+		t.Fatalf("precondition: the add answers the admin with a token: %+v", admin.Result)
+	}
+	if got := f.get(t, p.ID); !strings.Contains(got.Result[0].Body, `"token"`) {
+		t.Errorf("the admin's read lost the body: %+v", got.Result)
+	}
+	one := f.do(t, f.proposer, http.MethodGet, apitypes.ProposalsPath+"/"+p.ID, nil)
+	all := f.do(t, f.proposer, http.MethodGet, apitypes.ProposalsPath, nil)
+	if one.Code != http.StatusOK || all.Code != http.StatusOK {
+		t.Fatalf("proposer reads: %d, %d", one.Code, all.Code)
+	}
+	var single apitypes.ProposalResp
+	var list apitypes.ProposalListResp
+	_ = json.Unmarshal(one.Body.Bytes(), &single)
+	_ = json.Unmarshal(all.Body.Bytes(), &list)
+	if len(list.Proposals) != 1 {
+		t.Fatalf("list: %+v", list)
+	}
+	for name, got := range map[string]apitypes.ProposalResp{"GET one": single, "GET list": list.Proposals[0]} {
+		if len(got.Result) != 2 {
+			t.Fatalf("%s: results %+v", name, got.Result)
+		}
+		if got.Result[0].Status != 200 || got.Result[0].Body != "" {
+			t.Errorf("%s: the successful add's response reached the proposer: %+v", name, got.Result[0])
+		}
+		if got.Result[1] != admin.Result[1] || got.Result[1].Body == "" {
+			t.Errorf("%s: the failure's error is the proposer's to read: got %+v, admin saw %+v", name, got.Result[1], admin.Result[1])
+		}
+	}
+}
