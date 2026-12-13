@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -29,6 +29,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import {
   Add as AddIcon,
@@ -863,7 +865,73 @@ function PeerConfigDialog({
   );
 }
 
+type PeerParts = Record<
+  "name" | "project" | "profile" | "mfa" | "status" | "endpoint" | "allowedIPs" | "handshake" | "transfer" | "actions",
+  ReactNode
+>;
+
+/**
+ * The phone layout: one card per peer, the same pieces as a table row.
+ * Who and whether it is up first, then what it may reach, then the wire facts.
+ */
+function PeerCards({
+  peers,
+  partsOf,
+  showMFA,
+}: {
+  peers: VPNPeer[];
+  partsOf: (p: VPNPeer) => PeerParts;
+  showMFA: boolean;
+}) {
+  if (peers.length === 0) {
+    return (
+      <Paper sx={{ p: 3, textAlign: "center" }}>
+        <Typography variant="body2" color="text.secondary">
+          No VPN peers found.
+        </Typography>
+      </Paper>
+    );
+  }
+  const fact = (label: string, value: ReactNode) => (
+    <Box sx={{ display: "flex", gap: 1, alignItems: "baseline", minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, width: "6.5rem" }}>
+        {label}
+      </Typography>
+      <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{value}</Box>
+    </Box>
+  );
+  return (
+    <Box data-peer-cards sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+      {peers.map((peer) => {
+        const p = partsOf(peer);
+        return (
+          <Paper key={peer.publicKey} data-peer-card sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.25 }}>
+            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+              <Box sx={{ minWidth: 0 }}>{p.name}</Box>
+              {p.status}
+            </Box>
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+              {fact(PROJECT_COLUMN_LABEL, p.project)}
+              {fact("Profile", p.profile)}
+              {showMFA && fact("MFA", p.mfa)}
+              {fact("Endpoint", p.endpoint)}
+              {fact("Allowed IPs", p.allowedIPs)}
+              {fact("Handshake", p.handshake)}
+              {fact("Transfer", p.transfer)}
+            </Box>
+            <Box sx={{ display: "flex", justifyContent: "flex-end", borderTop: 1, borderColor: "divider", pt: 1 }}>
+              {p.actions}
+            </Box>
+          </Paper>
+        );
+      })}
+    </Box>
+  );
+}
+
 function VPNPage() {
+  // Below `md` each peer is a card: ten columns do not fit a phone.
+  const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
   const { data, isLoading, error } = useVPNPeers();
   const projectsQuery = useProjects();
   const index = useMemo(
@@ -908,6 +976,235 @@ function VPNPage() {
   const peers = data ?? [];
   const invites = invitesQuery.data ?? [];
 
+  // Each cell's contents once, so the table (wide screens) and the card
+  // (phones) cannot disagree about a peer.
+  const partsOf = (peer: VPNPeer): PeerParts => ({
+    name: (
+      <>
+        <Box
+          sx={{ display: "flex", alignItems: "center", gap: 1 }}
+        >
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {peer.name}
+          </Typography>
+          {peer.isAdmin && (
+            <Chip
+              label="admin"
+              size="small"
+              color="primary"
+              sx={{ height: 20 }}
+            />
+          )}
+        </Box>
+      </>
+    ),
+    project: (
+      <>
+        <LocationCell index={index} project={peer.project} />
+      </>
+    ),
+    profile: (
+      <>
+        <Tooltip
+          title={
+            peer.profile === "upstream"
+              ? "Only the parent hz's API. For a nested hz. Changed from Edit, never by a click."
+              : peer.tag === "infra"
+                ? "An infra client: no MFA only while vpn-only. Changed from Edit, never by a click."
+                : "Click to cycle profile"
+          }
+        >
+          <Chip
+            label={peer.profile || "lan-access"}
+            size="small"
+            color={
+              peer.profile === "full-tunnel"
+                ? "warning"
+                : peer.profile === "vpn-only" || peer.profile === "upstream"
+                  ? "info"
+                  : "default"
+            }
+            onClick={peer.profile === "upstream" || peer.tag === "infra" ? undefined : () => {
+              const profiles = CYCLE_PROFILES;
+              const current = peer.profile || "lan-access";
+              const idx = profiles.indexOf(current);
+              const next = profiles[(idx + 1) % profiles.length] ?? "lan-access";
+              setPeerProfile.mutate(
+                { name: peer.name, profile: next },
+                {
+                  onSuccess: () =>
+                    setSnack(`${peer.name} profile set to ${next}`),
+                },
+              );
+            }}
+            sx={{ cursor: peer.profile === "upstream" || peer.tag === "infra" ? "default" : "pointer" }}
+          />
+        </Tooltip>
+      </>
+    ),
+    mfa: (
+      <>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+          {peer.profile === "upstream" ? (
+            <Tooltip title="Never jailed: it reaches only hz's API, which authenticates it by enrolment.">
+              <Chip label="exempt" size="small" color="default" />
+            </Tooltip>
+          ) : peer.mfaExempt === "infra" ? (
+            <Tooltip title="Tagged infra: a machine, vpn-only. No MFA in either scope.">
+              <Chip label="infra" size="small" color="info" />
+            </Tooltip>
+          ) : peer.tag === "infra" ? (
+            <Tooltip title="Tagged infra but not vpn-only, so the tag is not honoured: jailed until its profile is vpn-only again.">
+              <Chip label="infra (inactive)" size="small" color="warning" />
+            </Tooltip>
+          ) : peer.isAdmin ? (
+            <Chip label="bypass" size="small" color="default" />
+          ) : peer.mfaSessionActive ? (
+            <Tooltip title={peer.mfaSessionExpiry ? `Expires: ${new Date(peer.mfaSessionExpiry).toLocaleString()}` : "Permanent session"}>
+              <Chip
+                label="active"
+                size="small"
+                color="success"
+                onDelete={() => mfaRevokeSession.mutate(peer.name, { onSuccess: () => setSnack(`MFA session revoked for ${peer.name}`) })}
+              />
+            </Tooltip>
+          ) : peer.mfaEnrolled ? (
+            <Chip label="jailed" size="small" color="error" />
+          ) : (
+            <Chip label="not enrolled" size="small" color="warning" variant="outlined" />
+          )}
+          {!peer.isAdmin && peer.profile !== "upstream" && (
+            <Box sx={{ display: "flex", gap: 0.25 }}>
+              {peer.mfaEnrolled && (
+                <Tooltip title="Reset TOTP (force re-enrollment)">
+                  <Chip
+                    label="Reset"
+                    size="small"
+                    variant="outlined"
+                    onClick={() => mfaReset.mutate(peer.name, { onSuccess: () => setSnack(`TOTP reset for ${peer.name}`) })}
+                    sx={{ cursor: "pointer" }}
+                  />
+                </Tooltip>
+              )}
+              {!peer.mfaSessionActive && (
+                <Tooltip title="Grant 8h MFA session">
+                  <Chip
+                    label="Grant"
+                    size="small"
+                    variant="outlined"
+                    color="success"
+                    onClick={() => mfaGrantSession.mutate({ name: peer.name, duration: "8h" }, { onSuccess: () => setSnack(`MFA session granted to ${peer.name}`) })}
+                    sx={{ cursor: "pointer" }}
+                  />
+                </Tooltip>
+              )}
+            </Box>
+          )}
+        </Box>
+      </>
+    ),
+    status: (
+      <>
+        <Box sx={{ display: "flex", alignItems: "center" }}>
+          <StatusDot active={peer.online} />
+          <Typography variant="body2">
+            {peer.online ? "Online" : "Offline"}
+          </Typography>
+        </Box>
+      </>
+    ),
+    endpoint: (
+      <>
+        <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+          {peer.endpoint || NEVER_CONNECTED}
+        </Typography>
+      </>
+    ),
+    allowedIPs: (
+      <>
+        <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+          {peer.allowedIPs}
+        </Typography>
+      </>
+    ),
+    handshake: (
+      <>
+        <Typography variant="body2" color="text.secondary">
+          {peer.latestHandshake || NEVER_CONNECTED}
+        </Typography>
+      </>
+    ),
+    transfer: (
+      <>
+        <Typography variant="body2" color="text.secondary">
+          {peer.transferRx && peer.transferTx
+            ? `${peer.transferRx} / ${peer.transferTx}`
+            : NEVER_CONNECTED}
+        </Typography>
+      </>
+    ),
+    actions: (
+      <>
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "flex-end",
+            gap: 0.5,
+          }}
+        >
+          <Tooltip
+            title={
+              peer.isAdmin ? "Revoke admin" : "Grant admin"
+            }
+          >
+            <Chip
+              label={peer.isAdmin ? "Revoke Admin" : "Make Admin"}
+              size="small"
+              variant={peer.isAdmin ? "filled" : "outlined"}
+              color={peer.isAdmin ? "warning" : "default"}
+              onClick={() =>
+                toggleAdmin.mutate(peer.name, {
+                  onSuccess: (data) =>
+                    setSnack(
+                      data.isAdmin
+                        ? `${peer.name} is now admin`
+                        : `${peer.name} admin revoked`,
+                    ),
+                })
+              }
+              sx={{ cursor: "pointer" }}
+            />
+          </Tooltip>
+          <Tooltip title="View config / Re-key">
+            <IconButton
+              size="small"
+              onClick={() => setConfigPeer(peer)}
+            >
+              <VpnKeyIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Edit">
+            <IconButton
+              size="small"
+              onClick={() => setEditPeer(peer)}
+            >
+              <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Delete">
+            <IconButton
+              size="small"
+              color="error"
+              onClick={() => setDeletePeer(peer)}
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      </>
+    ),
+  });
+
   return (
     <Box>
       <PageHeader
@@ -939,7 +1236,9 @@ function VPNPage() {
         }
       />
 
-      {/* Peers Table */}
+      {isPhone ? (
+        <PeerCards peers={peers} partsOf={partsOf} showMFA={!!mfaSettings.data?.enabled} />
+      ) : (
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -970,220 +1269,25 @@ function VPNPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              peers.map((peer) => (
+              peers.map((peer) => { const parts = partsOf(peer); return (
                 <TableRow key={peer.publicKey} hover>
-                  <TableCell>
-                    <Box
-                      sx={{ display: "flex", alignItems: "center", gap: 1 }}
-                    >
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {peer.name}
-                      </Typography>
-                      {peer.isAdmin && (
-                        <Chip
-                          label="admin"
-                          size="small"
-                          color="primary"
-                          sx={{ height: 20 }}
-                        />
-                      )}
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <LocationCell index={index} project={peer.project} />
-                  </TableCell>
-                  <TableCell>
-                    <Tooltip
-                      title={
-                        peer.profile === "upstream"
-                          ? "Only the parent hz's API. For a nested hz. Changed from Edit, never by a click."
-                          : peer.tag === "infra"
-                            ? "An infra client: no MFA only while vpn-only. Changed from Edit, never by a click."
-                            : "Click to cycle profile"
-                      }
-                    >
-                      <Chip
-                        label={peer.profile || "lan-access"}
-                        size="small"
-                        color={
-                          peer.profile === "full-tunnel"
-                            ? "warning"
-                            : peer.profile === "vpn-only" || peer.profile === "upstream"
-                              ? "info"
-                              : "default"
-                        }
-                        onClick={peer.profile === "upstream" || peer.tag === "infra" ? undefined : () => {
-                          const profiles = CYCLE_PROFILES;
-                          const current = peer.profile || "lan-access";
-                          const idx = profiles.indexOf(current);
-                          const next = profiles[(idx + 1) % profiles.length] ?? "lan-access";
-                          setPeerProfile.mutate(
-                            { name: peer.name, profile: next },
-                            {
-                              onSuccess: () =>
-                                setSnack(`${peer.name} profile set to ${next}`),
-                            },
-                          );
-                        }}
-                        sx={{ cursor: peer.profile === "upstream" || peer.tag === "infra" ? "default" : "pointer" }}
-                      />
-                    </Tooltip>
-                  </TableCell>
-                  {mfaSettings.data?.enabled && (
-                    <TableCell>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
-                        {peer.profile === "upstream" ? (
-                          <Tooltip title="Never jailed: it reaches only hz's API, which authenticates it by enrolment.">
-                            <Chip label="exempt" size="small" color="default" />
-                          </Tooltip>
-                        ) : peer.mfaExempt === "infra" ? (
-                          <Tooltip title="Tagged infra: a machine, vpn-only. No MFA in either scope.">
-                            <Chip label="infra" size="small" color="info" />
-                          </Tooltip>
-                        ) : peer.tag === "infra" ? (
-                          <Tooltip title="Tagged infra but not vpn-only, so the tag is not honoured: jailed until its profile is vpn-only again.">
-                            <Chip label="infra (inactive)" size="small" color="warning" />
-                          </Tooltip>
-                        ) : peer.isAdmin ? (
-                          <Chip label="bypass" size="small" color="default" />
-                        ) : peer.mfaSessionActive ? (
-                          <Tooltip title={peer.mfaSessionExpiry ? `Expires: ${new Date(peer.mfaSessionExpiry).toLocaleString()}` : "Permanent session"}>
-                            <Chip
-                              label="active"
-                              size="small"
-                              color="success"
-                              onDelete={() => mfaRevokeSession.mutate(peer.name, { onSuccess: () => setSnack(`MFA session revoked for ${peer.name}`) })}
-                            />
-                          </Tooltip>
-                        ) : peer.mfaEnrolled ? (
-                          <Chip label="jailed" size="small" color="error" />
-                        ) : (
-                          <Chip label="not enrolled" size="small" color="warning" variant="outlined" />
-                        )}
-                        {!peer.isAdmin && peer.profile !== "upstream" && (
-                          <Box sx={{ display: "flex", gap: 0.25 }}>
-                            {peer.mfaEnrolled && (
-                              <Tooltip title="Reset TOTP (force re-enrollment)">
-                                <Chip
-                                  label="Reset"
-                                  size="small"
-                                  variant="outlined"
-                                  onClick={() => mfaReset.mutate(peer.name, { onSuccess: () => setSnack(`TOTP reset for ${peer.name}`) })}
-                                  sx={{ cursor: "pointer" }}
-                                />
-                              </Tooltip>
-                            )}
-                            {!peer.mfaSessionActive && (
-                              <Tooltip title="Grant 8h MFA session">
-                                <Chip
-                                  label="Grant"
-                                  size="small"
-                                  variant="outlined"
-                                  color="success"
-                                  onClick={() => mfaGrantSession.mutate({ name: peer.name, duration: "8h" }, { onSuccess: () => setSnack(`MFA session granted to ${peer.name}`) })}
-                                  sx={{ cursor: "pointer" }}
-                                />
-                              </Tooltip>
-                            )}
-                          </Box>
-                        )}
-                      </Box>
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    <Box sx={{ display: "flex", alignItems: "center" }}>
-                      <StatusDot active={peer.online} />
-                      <Typography variant="body2">
-                        {peer.online ? "Online" : "Offline"}
-                      </Typography>
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-                      {peer.endpoint || NEVER_CONNECTED}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-                      {peer.allowedIPs}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {peer.latestHandshake || NEVER_CONNECTED}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" color="text.secondary">
-                      {peer.transferRx && peer.transferTx
-                        ? `${peer.transferRx} / ${peer.transferTx}`
-                        : NEVER_CONNECTED}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Box
-                      sx={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        gap: 0.5,
-                      }}
-                    >
-                      <Tooltip
-                        title={
-                          peer.isAdmin ? "Revoke admin" : "Grant admin"
-                        }
-                      >
-                        <Chip
-                          label={peer.isAdmin ? "Revoke Admin" : "Make Admin"}
-                          size="small"
-                          variant={peer.isAdmin ? "filled" : "outlined"}
-                          color={peer.isAdmin ? "warning" : "default"}
-                          onClick={() =>
-                            toggleAdmin.mutate(peer.name, {
-                              onSuccess: (data) =>
-                                setSnack(
-                                  data.isAdmin
-                                    ? `${peer.name} is now admin`
-                                    : `${peer.name} admin revoked`,
-                                ),
-                            })
-                          }
-                          sx={{ cursor: "pointer" }}
-                        />
-                      </Tooltip>
-                      <Tooltip title="View config / Re-key">
-                        <IconButton
-                          size="small"
-                          onClick={() => setConfigPeer(peer)}
-                        >
-                          <VpnKeyIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Edit">
-                        <IconButton
-                          size="small"
-                          onClick={() => setEditPeer(peer)}
-                        >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => setDeletePeer(peer)}
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Box>
-                  </TableCell>
+                  <TableCell>{parts.name}</TableCell>
+                  <TableCell>{parts.project}</TableCell>
+                  <TableCell>{parts.profile}</TableCell>
+                  {mfaSettings.data?.enabled && <TableCell>{parts.mfa}</TableCell>}
+                  <TableCell>{parts.status}</TableCell>
+                  <TableCell>{parts.endpoint}</TableCell>
+                  <TableCell>{parts.allowedIPs}</TableCell>
+                  <TableCell>{parts.handshake}</TableCell>
+                  <TableCell>{parts.transfer}</TableCell>
+                  <TableCell align="right">{parts.actions}</TableCell>
                 </TableRow>
-              ))
+              ); })
             )}
           </TableBody>
         </Table>
       </TableContainer>
+      )}
 
       {/* Invites Section */}
       <InvitesSection

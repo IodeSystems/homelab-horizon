@@ -22,6 +22,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import { Add as AddIcon, ContentCopy as CopyIcon, Delete as DeleteIcon } from "@mui/icons-material";
 import type { CreateInviteReq, CreateInviteResponse, InviteResp } from "../../api/generated-types";
@@ -55,6 +57,46 @@ export function InvitesTable({
   onDelete: (id: string) => void;
   deleting: boolean;
 }) {
+  // Six columns do not fit a phone: each invite is a card there.
+  const isPhone = useMediaQuery(useTheme().breakpoints.down("md"));
+  if (isPhone) {
+    if (invites.length === 0) {
+      return (
+        <Paper sx={{ p: 3, textAlign: "center" }}>
+          <Typography variant="body2" color="text.secondary">
+            No active invites.
+          </Typography>
+        </Paper>
+      );
+    }
+    return (
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {invites.map((inv) => (
+          <Paper key={inv.id} data-invite={inv.id} sx={{ p: 2, display: "flex", gap: 1, alignItems: "flex-start" }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                {inv.name || <em>invitee chooses</em>}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {inv.profile} · owner {inv.user || <em>none</em>}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                expires {when(inv.expiresAt)}
+              </Typography>
+              <Typography variant="caption" sx={{ fontFamily: "monospace", color: "text.secondary", overflowWrap: "anywhere" }}>
+                {inv.id}
+              </Typography>
+            </Box>
+            <Tooltip title="Revoke invite">
+              <IconButton aria-label="Revoke invite" color="error" onClick={() => onDelete(inv.id)} disabled={deleting}>
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Paper>
+        ))}
+      </Box>
+    );
+  }
   return (
     <TableContainer component={Paper}>
       <Table size="small">

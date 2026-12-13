@@ -14,7 +14,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createRouter, createMemoryHistory } from "@tanstack/react-router";
-import { ThemeProvider } from "@mui/material/styles";
+import { ThemeProvider, createTheme, type Theme } from "@mui/material/styles";
 import baseTheme from "../theme";
 import type { PeerResp, ProjectResp } from "../api/generated-types";
 import { routeTree } from "../routeTree.gen";
@@ -87,7 +87,16 @@ interface Rendered {
   links: string[];
 }
 
-async function at(path: string, qc: QueryClient = seeded()): Promise<Rendered> {
+// useMediaQuery answers "phone" for every max-width query under SSR.
+const phoneTheme = createTheme(baseTheme, {
+  components: {
+    MuiUseMediaQuery: {
+      defaultProps: { ssrMatchMedia: (q: string) => ({ matches: q.includes("max-width") }) },
+    },
+  },
+});
+
+async function at(path: string, qc: QueryClient = seeded(), theme: Theme = baseTheme): Promise<Rendered> {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -95,7 +104,7 @@ async function at(path: string, qc: QueryClient = seeded()): Promise<Rendered> {
   await router.load();
   const html = renderToStaticMarkup(
     <QueryClientProvider client={qc}>
-      <ThemeProvider theme={baseTheme}>
+      <ThemeProvider theme={theme}>
         <RouterProvider router={router as never} />
       </ThemeProvider>
     </QueryClientProvider>,
@@ -243,6 +252,23 @@ console.log("· a failed read is an error, never an empty list");
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+console.log("· on a phone each peer is a card with every fact a row has, and no table");
+// ---------------------------------------------------------------------------
+{
+  const wide = await at("/vpn");
+  check(!wide.html.includes("data-peer-cards") && wide.html.includes("<table"), "wide: a table, no cards");
+  const phone = await at("/vpn", seeded(), phoneTheme);
+  check(!phone.html.includes("<table"), "phone: no table to scroll sideways");
+  check((phone.html.match(/data-peer-card[ =>]/g) ?? []).length === VPN_PEERS.length, "phone: one card per peer");
+  const roam = phone.html.split("data-peer-card").find((c) => c.includes(">roam<")) ?? "";
+  const roamText = roam.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  for (const fact of ["global", "lan-access", "Online", "203.0.113.9:51820", "10.60.0.2/32", "2m ago", "1.2 MiB / 800 KiB", "Revoke Admin"]) {
+    check(roamText.includes(fact), `roam's card says "${fact}"`);
+  }
+  check(/aria-label="Edit"|title="Edit"|Edit/.test(roam) && /DeleteIcon|data-testid="DeleteIcon"/.test(roam), "…and carries its actions");
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 if (failures > 0) {
   throw new Error(`${failures} VPN render check(s) failed`);
