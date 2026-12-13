@@ -458,7 +458,7 @@ console.log("· the eleven tabs, identical at every scope");
 console.log("· the gateway group is never scoped, and duplicates no tab");
 // ---------------------------------------------------------------------------
 {
-  check(GATEWAY_NAV.length === 5, "five gateway surfaces — VPN, checks, ports and bans became tabs");
+  check(GATEWAY_NAV.length === 6, "six gateway surfaces — VPN, checks, ports and bans became tabs; Proposals joined (one queue for the gateway)");
   for (const s of SCOPE_TABS) {
     check(
       !GATEWAY_NAV.some((g) => g.label === s.label),

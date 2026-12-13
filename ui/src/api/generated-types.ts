@@ -2128,6 +2128,122 @@ export interface ProjectionGap {
 export const MachineProjectionPath = "/api/v1/machines/projection";
 
 //////////
+// source: proposals.go
+
+export const ProposalsPath = "/api/v1/proposals";
+export const ProposerTokensPath = "/api/v1/proposer-tokens";
+export const ProposerTokenPrefix = "hz_prop_";
+/**
+ * ProposalOp is one request a proposal would make, exactly as it would be
+ * sent. Body is the request's JSON body.
+ */
+export interface ProposalOp {
+  method: string;
+  path: string;
+  body?: unknown;
+}
+/**
+ * ProposalCreateRequest is POST /api/v1/proposals, with a proposer token.
+ */
+export interface ProposalCreateRequest {
+  title: string;
+  reason: string;
+  ops: ProposalOp[];
+  /**
+   * Sync runs a sync after the ops apply. Omitted means true: a change that
+   * is approved but not pushed to the gateway is the surprise to avoid.
+   */
+  sync?: boolean;
+}
+/**
+ * ProposalOpResult is what one op answered when it ran.
+ */
+export interface ProposalOpResult {
+  status: number /* int */;
+  body: string;
+}
+/**
+ * ProposalResp is one proposal.
+ */
+export interface ProposalResp {
+  id: string;
+  proposedBy: string; // the proposer token's name
+  title: string;
+  reason: string;
+  ops: ProposalOp[];
+  sync: boolean;
+  state: string; // pending | rejected | applying | applied | failed
+  createdAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+  result?: ProposalOpResult[];
+  /**
+   * SyncStarted says whether approving started a sync (false if one was
+   * already running, or the proposal asked for none). Only on the answer
+   * to an approval.
+   */
+  syncStarted?: boolean;
+}
+/**
+ * ProposalListResp is GET /api/v1/proposals.
+ */
+export interface ProposalListResp {
+  proposals: ProposalResp[];
+}
+/**
+ * ProposalApproveRequest is POST /api/v1/proposals/<id>/approve. Code is the
+ * approver's CURRENT one-time code, asked for here even when the session
+ * already passed MFA at login: approving is the act the code stands behind.
+ */
+export interface ProposalApproveRequest {
+  code: string;
+}
+/**
+ * ProposalRejectRequest is POST /api/v1/proposals/<id>/reject.
+ */
+export interface ProposalRejectRequest {
+  note: string;
+}
+/**
+ * ProposerTokenResp is one proposer token. The token itself is only ever in
+ * ProposerTokenCreateResp.
+ */
+export interface ProposerTokenResp {
+  id: string;
+  name: string;
+  createdBy: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+}
+/**
+ * ProposerTokenListResp is GET /api/v1/proposer-tokens.
+ */
+export interface ProposerTokenListResp {
+  tokens: ProposerTokenResp[];
+}
+/**
+ * ProposerTokenCreateRequest is POST /api/v1/proposer-tokens.
+ */
+export interface ProposerTokenCreateRequest {
+  name: string;
+}
+/**
+ * ProposerTokenCreateResp carries the token, once.
+ */
+export interface ProposerTokenCreateResp {
+  token: string;
+  meta: ProposerTokenResp;
+}
+/**
+ * ProposerTokenRevokeRequest is POST /api/v1/proposer-tokens/revoke.
+ */
+export interface ProposerTokenRevokeRequest {
+  id: string;
+}
+
+//////////
 // source: types.go
 
 /**

@@ -69,3 +69,4 @@ ui/.rendercheck-mfa
 /plan/
 ui/.rendercheck-rekey
 ui/.rendercheck-observability
+ui/.rendercheck-proposals

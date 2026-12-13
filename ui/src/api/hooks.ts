@@ -113,7 +113,13 @@ import {
   RemoteProbeTestSchema,
   RemoteProbeTokenSchema,
   AgentObservedResponseSchema,
+  ProposalRespSchema,
+  ProposalListRespSchema,
+  ProposerTokenRespSchema,
+  ProposerTokenListRespSchema,
+  ProposerTokenCreateRespSchema,
 } from "./schemas";
+import type { z } from "zod/v4";
 
 // The fleet as the machines last described it — the drift screen's only read.
 //
@@ -2205,5 +2211,78 @@ export function useCMCurrentKey(
       }
     },
     enabled: !!project && !!env && !!app && !!role,
+  });
+}
+
+// --- Proposals: an agent proposes, a person approves with their code ---
+
+export type ProposalView = z.infer<typeof ProposalRespSchema>;
+export type ProposerTokenView = z.infer<typeof ProposerTokenRespSchema>;
+
+export function useProposals() {
+  return useQuery({
+    queryKey: ["proposals"],
+    queryFn: () => apiFetch("/proposals", { schema: ProposalListRespSchema }),
+    // A proposal arrives from outside the page; poll so it shows up without a reload.
+    refetchInterval: 15_000,
+  });
+}
+
+export function useApproveProposal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, code }: { id: string; code: string }) =>
+      apiFetch(`/proposals/${encodeURIComponent(id)}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ code }),
+        schema: ProposalRespSchema,
+      }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["proposals"] });
+      qc.invalidateQueries({ queryKey: ["services"] });
+      qc.invalidateQueries({ queryKey: ["pending"] });
+    },
+  });
+}
+
+export function useRejectProposal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) =>
+      apiFetch(`/proposals/${encodeURIComponent(id)}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
+        schema: ProposalRespSchema,
+      }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["proposals"] }),
+  });
+}
+
+export function useProposerTokens() {
+  return useQuery({
+    queryKey: ["proposer-tokens"],
+    queryFn: () => apiFetch("/proposer-tokens", { schema: ProposerTokenListRespSchema }),
+  });
+}
+
+export function useCreateProposerToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiFetch("/proposer-tokens", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+        schema: ProposerTokenCreateRespSchema,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["proposer-tokens"] }),
+  });
+}
+
+export function useRevokeProposerToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch("/proposer-tokens/revoke", { method: "POST", body: JSON.stringify({ id }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["proposer-tokens"] }),
   });
 }

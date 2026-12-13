@@ -156,8 +156,8 @@ func TestProposalAppliesOnlyOnApproval(t *testing.T) {
 
 	// No code, then a wrong code: refused, still pending, still not applied.
 	for _, code := range []string{"", "000000"} {
-		if w := f.do(t, f.pat, http.MethodPost, approve, apitypes.ProposalApproveRequest{Code: code}); w.Code != http.StatusUnauthorized {
-			t.Errorf("approve with code %q: %d, want 401", code, w.Code)
+		if w := f.do(t, f.pat, http.MethodPost, approve, apitypes.ProposalApproveRequest{Code: code}); w.Code != http.StatusForbidden {
+			t.Errorf("approve with code %q: %d, want 403", code, w.Code)
 		}
 	}
 	// The proposer cannot approve its own proposal.
@@ -201,7 +201,7 @@ func TestApprovalCodeWorksOnce(t *testing.T) {
 		t.Fatalf("first: %d %s", w.Code, w.Body.String())
 	}
 	w := f.do(t, f.pat, http.MethodPost, apitypes.ProposalsPath+"/"+b.ID+"/approve", apitypes.ProposalApproveRequest{Code: code})
-	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "already used") {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "already used") {
 		t.Fatalf("reused code: %d %s", w.Code, w.Body.String())
 	}
 	if f.hasService("dun-gamma") {

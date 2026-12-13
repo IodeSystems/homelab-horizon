@@ -825,7 +825,7 @@ export function treeRows(
  */
 export interface GatewayEntry {
   label: string;
-  to: "/drift" | "/dns" | "/instances" | "/observability" | "/settings";
+  to: "/drift" | "/dns" | "/instances" | "/observability" | "/proposals" | "/settings";
   /** Why it cannot be scoped, for the title attribute and for the doc. */
   why: string;
 }
@@ -835,6 +835,7 @@ export const GATEWAY_NAV: GatewayEntry[] = [
   { label: "DNS", to: "/dns", why: "A zone is the gateway's own record; nothing in it names a project." },
   { label: "Instances", to: "/instances", why: "The hz instances: this gateway and its HA peers. The fleet is the gateway's own; a row names its project." },
   { label: "Observability", to: "/observability", why: "Scrape targets and labels are the gateway's own configuration." },
+  { label: "Proposals", to: "/proposals", why: "Changes an agent asked for, waiting on a person's code. The queue is the gateway's own." },
   { label: "Settings", to: "/settings", why: "hz's own configuration. There is one." },
 ];
 

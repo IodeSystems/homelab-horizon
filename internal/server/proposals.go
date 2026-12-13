@@ -393,7 +393,9 @@ func (s *Server) approveProposal(w http.ResponseWriter, r *http.Request, id stri
 		}
 	}
 	if err := s.checkApprovalCode(r.Context(), u, req.Code, time.Now()); err != nil {
-		writeJSONError(w, http.StatusUnauthorized, err.Error())
+		// 403, not 401: the caller IS signed in, and the UI's client turns a
+		// 401 into a bare "Unauthorized", losing why the code was refused.
+		writeJSONError(w, http.StatusForbidden, err.Error())
 		return
 	}
 	if err := s.users.ClaimProposal(r.Context(), id, u.Username); err != nil {

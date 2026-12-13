@@ -25,6 +25,7 @@ import { Route as NetworkRouteImport } from './routes/network'
 import { Route as ObservabilityRouteImport } from './routes/observability'
 import { Route as PortsRouteImport } from './routes/ports'
 import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as ProposalsRouteImport } from './routes/proposals'
 import { Route as RekeyRouteImport } from './routes/rekey'
 import { Route as SegmentsRouteImport } from './routes/segments'
 import { Route as ServicesRouteImport } from './routes/services'
@@ -131,6 +132,11 @@ const PortsRoute = PortsRouteImport.update({
 const ProjectsRoute = ProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProposalsRoute = ProposalsRouteImport.update({
+  id: '/proposals',
+  path: '/proposals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RekeyRoute = RekeyRouteImport.update({
@@ -286,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/observability': typeof ObservabilityRoute
   '/ports': typeof PortsRoute
   '/projects': typeof ProjectsRoute
+  '/proposals': typeof ProposalsRoute
   '/rekey': typeof RekeyRoute
   '/segments': typeof SegmentsRoute
   '/services': typeof ServicesRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/observability': typeof ObservabilityRoute
   '/ports': typeof PortsRoute
   '/projects': typeof ProjectsRoute
+  '/proposals': typeof ProposalsRoute
   '/rekey': typeof RekeyRoute
   '/segments': typeof SegmentsRoute
   '/services': typeof ServicesRoute
@@ -375,6 +383,7 @@ export interface FileRoutesById {
   '/observability': typeof ObservabilityRoute
   '/ports': typeof PortsRoute
   '/projects': typeof ProjectsRoute
+  '/proposals': typeof ProposalsRoute
   '/rekey': typeof RekeyRoute
   '/segments': typeof SegmentsRoute
   '/services': typeof ServicesRoute
@@ -422,6 +431,7 @@ export interface FileRouteTypes {
     | '/observability'
     | '/ports'
     | '/projects'
+    | '/proposals'
     | '/rekey'
     | '/segments'
     | '/services'
@@ -467,6 +477,7 @@ export interface FileRouteTypes {
     | '/observability'
     | '/ports'
     | '/projects'
+    | '/proposals'
     | '/rekey'
     | '/segments'
     | '/services'
@@ -510,6 +521,7 @@ export interface FileRouteTypes {
     | '/observability'
     | '/ports'
     | '/projects'
+    | '/proposals'
     | '/rekey'
     | '/segments'
     | '/services'
@@ -556,6 +568,7 @@ export interface RootRouteChildren {
   ObservabilityRoute: typeof ObservabilityRoute
   PortsRoute: typeof PortsRoute
   ProjectsRoute: typeof ProjectsRoute
+  ProposalsRoute: typeof ProposalsRoute
   RekeyRoute: typeof RekeyRoute
   SegmentsRoute: typeof SegmentsRoute
   ServicesRoute: typeof ServicesRoute
@@ -684,6 +697,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proposals': {
+      id: '/proposals'
+      path: '/proposals'
+      fullPath: '/proposals'
+      preLoaderRoute: typeof ProposalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rekey': {
@@ -941,6 +961,7 @@ const rootRouteChildren: RootRouteChildren = {
   ObservabilityRoute: ObservabilityRoute,
   PortsRoute: PortsRoute,
   ProjectsRoute: ProjectsRoute,
+  ProposalsRoute: ProposalsRoute,
   RekeyRoute: RekeyRoute,
   SegmentsRoute: SegmentsRoute,
   ServicesRoute: ServicesRoute,

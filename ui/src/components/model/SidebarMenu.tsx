@@ -53,7 +53,7 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useProjects } from "../../api/hooks";
+import { useProjects, useProposals } from "../../api/hooks";
 import {
   buildProjectIndex,
   projectOfPath,
@@ -182,6 +182,8 @@ function TreeNode({
 
 /** The gateway group: one real row per surface, the same at every depth. */
 function GatewayGroup({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const proposals = useProposals();
+  const pending = (proposals.data?.proposals ?? []).filter((p) => p.state === "pending").length;
   return (
     <List dense disablePadding data-gateway-zone>
       {GATEWAY_NAV.map((g) => {
@@ -199,6 +201,28 @@ function GatewayGroup({ pathname, onNavigate }: { pathname: string; onNavigate?:
                 primary={g.label}
                 slotProps={{ primary: { sx: { fontSize: "0.85rem", fontWeight: selected ? 700 : 400 } } }}
               />
+              {g.to === "/proposals" && pending > 0 ? (
+                <Box
+                  component="span"
+                  data-proposals-pending={pending}
+                  aria-label={`${pending} waiting for approval`}
+                  sx={{
+                    minWidth: 20,
+                    height: 20,
+                    px: 0.75,
+                    borderRadius: 10,
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {pending}
+                </Box>
+              ) : null}
             </ListItemButton>
           </Link>
         );

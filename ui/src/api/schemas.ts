@@ -690,3 +690,53 @@ export const AgentObservedResponseSchema = z.object({
   machines: z.array(AgentObservationSchema),
   serverTime: z.string(),
 });
+
+// Proposals (internal/apitypes/proposals.go)
+export const ProposalOpSchema = z.object({
+  method: z.string(),
+  path: z.string(),
+  body: z.unknown().optional(),
+});
+
+export const ProposalOpResultSchema = z.object({
+  status: z.number(),
+  body: z.string(),
+});
+
+export const ProposalRespSchema = z.object({
+  id: z.string(),
+  proposedBy: z.string(),
+  title: z.string(),
+  reason: z.string(),
+  ops: z.array(ProposalOpSchema),
+  sync: z.boolean(),
+  state: z.enum(["pending", "rejected", "applying", "applied", "failed"]),
+  createdAt: z.string(),
+  decidedBy: z.string().optional(),
+  decidedAt: z.string().optional(),
+  note: z.string().optional(),
+  result: z.array(ProposalOpResultSchema).optional(),
+  syncStarted: z.boolean().optional(),
+});
+
+export const ProposalListRespSchema = z.object({
+  proposals: z.array(ProposalRespSchema),
+});
+
+export const ProposerTokenRespSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().optional(),
+  revokedAt: z.string().optional(),
+});
+
+export const ProposerTokenListRespSchema = z.object({
+  tokens: z.array(ProposerTokenRespSchema),
+});
+
+export const ProposerTokenCreateRespSchema = z.object({
+  token: z.string(),
+  meta: ProposerTokenRespSchema,
+});
