@@ -9,12 +9,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/iodesystems/homelab-horizon/internal/config"
+	"github.com/iodesystems/homelab-horizon/internal/letsencrypt"
 	"github.com/iodesystems/homelab-horizon/internal/probe"
 )
 
@@ -87,6 +89,11 @@ type CheckResult struct {
 }
 
 const maxHistoryPerCheck = 100
+
+// CheckTypeWildcardCert watches the certificate hz holds for a wildcard route,
+// read from the cert store. It is not "tls": that kind completes a handshake
+// with a hostname, and a wildcard is not one a client can dial.
+const CheckTypeWildcardCert = "cert"
 
 // defaultCertWarningDays is how far ahead of expiry a certificate starts
 // warning. Seven days covers a weekend plus slack: Let's Encrypt renews at 30
@@ -276,6 +283,10 @@ func (m *Monitor) getAllChecks() []config.ServiceCheck {
 
 	checks = append(checks, m.tlsChecks()...)
 
+	// Wildcard routes have no hostname to handshake with, so their expiry is
+	// watched from the cert store instead. See wildcardCertChecks.
+	checks = append(checks, m.wildcardCertChecks()...)
+
 	// hz's own daemons. Last, so a name collision with a configured check
 	// cannot displace one the admin wrote — the sys: prefix already makes
 	// that impossible, and the ordering keeps the dashboard stable.
@@ -337,6 +348,95 @@ func (m *Monitor) tlsChecks() []config.ServiceCheck {
 	}
 
 	return out
+}
+
+// wildcardCertChecks generates one certificate-store watch per wildcard route.
+//
+// tlsChecks cannot cover these: a wildcard is not a hostname a client can dial,
+// so there is no handshake to complete and no name to enumerate — which is the
+// point of the route. "*.app.example.com" exists because the names it covers
+// come and go (one per system, in dun's case) and hz is meant to need no change
+// when one appears. The only certificate there is, is the wildcard's own, and
+// the only way to watch it without inventing covered names is to read it where
+// it is stored.
+//
+// So the check asks a different question of the same file: not "what does the
+// server hand a client" but "when does this certificate stop being valid". It
+// reads NotAfter off the fullchain hz was issued, on the same hourly clock as
+// the handshake checks, because expiry moves on the scale of days.
+func (m *Monitor) wildcardCertChecks() []config.ServiceCheck {
+	cfg := m.cfg()
+	if !cfg.SSLEnabled {
+		return nil
+	}
+
+	var out []config.ServiceCheck
+	seen := make(map[string]bool)
+
+	// A wildcard route: a proxied service claiming *.zone.
+	for _, svc := range cfg.Services {
+		if svc.Proxy == nil {
+			continue
+		}
+		for _, domain := range svc.Domains {
+			domain = strings.ToLower(strings.TrimSpace(domain))
+			if !strings.HasPrefix(domain, "*.") || seen[domain] {
+				continue
+			}
+			seen[domain] = true
+			out = append(out, m.wildcardCertCheck(domain))
+		}
+	}
+
+	// A wildcard the zone's own certificate request covers (sub_zone "*" or
+	// "*.sub"), whether or not a service claims the name: hz still holds that
+	// certificate, and it still expires.
+	for i := range cfg.Zones {
+		zone := &cfg.Zones[i]
+		if zone.SSL == nil || !zone.SSL.Enabled {
+			continue
+		}
+		for _, sub := range zone.SubZones {
+			if !strings.HasPrefix(sub, "*") {
+				continue
+			}
+			var domain string
+			if sub == "*" {
+				domain = "*." + zone.Name
+			} else {
+				domain = sub + "." + zone.Name
+			}
+			domain = strings.ToLower(strings.TrimSpace(domain))
+			if domain == "" || seen[domain] {
+				continue
+			}
+			seen[domain] = true
+			out = append(out, m.wildcardCertCheck(domain))
+		}
+	}
+
+	return out
+}
+
+// wildcardCertCheck is the one check row for a wildcard name, honouring the
+// same manual-disable list the handshake checks do: an operator who parked
+// tls:zone.example.com parked the expiry watch for it too.
+func (m *Monitor) wildcardCertCheck(domain string) config.ServiceCheck {
+	name := CheckTypeWildcardCert + ":" + domain
+	enabled := true
+	for _, disabled := range m.cfg().DisabledAutoChecks {
+		if disabled == name {
+			enabled = false
+			break
+		}
+	}
+	return config.ServiceCheck{
+		Name:     name,
+		Type:     CheckTypeWildcardCert,
+		Target:   domain,
+		Interval: 3600,
+		Enabled:  enabled,
+	}
 }
 
 // Start begins running health checks in the background
@@ -738,6 +838,8 @@ func (m *Monitor) executeCheck(check config.ServiceCheck) {
 		}
 	case "tls":
 		err = m.doTLS(check.Target)
+	case CheckTypeWildcardCert:
+		err = m.doWildcardCert(check.Target)
 	case CheckTypeSubsystem:
 		err = m.doSubsystem(check.Target)
 	default:
@@ -1015,6 +1117,56 @@ func (m *Monitor) doTLS(target string) error {
 	return nil
 }
 
+// doWildcardCert reports on the expiry of the certificate hz holds for a
+// wildcard route, read where it is stored.
+//
+// The read is the same one the Domains page and the renewal sweep make
+// (letsencrypt.CertPathsFor, then CertNotAfter), so the three surfaces cannot
+// disagree about what the certificate says. Nothing here looks at the names the
+// wildcard covers: they are not enumerated anywhere, by design, and a route
+// whose members change weekly must not need a check per member.
+//
+// The failure/warning split is doTLS's: a wildcard route with no readable
+// certificate is broken for every verifying client right now — HAProxy is
+// serving something else under its name — while one expiring on Friday is fine
+// until Friday.
+func (m *Monitor) doWildcardCert(target string) error {
+	wildcard := strings.ToLower(strings.TrimSpace(target))
+	if !strings.HasPrefix(wildcard, "*.") {
+		return fmt.Errorf("invalid certificate target: %s", target)
+	}
+
+	fullchain := letsencrypt.CertPathsFor(m.certDir(), wildcard).Fullchain
+	data, err := os.ReadFile(fullchain)
+	if err != nil {
+		return fmt.Errorf("certificate for %s is not readable (%s): %w", wildcard, fullchain, err)
+	}
+	notAfter, ok := letsencrypt.CertNotAfter(data)
+	if !ok {
+		return fmt.Errorf("certificate for %s (%s) holds no parsable certificate", wildcard, fullchain)
+	}
+
+	left := time.Until(notAfter)
+	switch {
+	case left <= 0:
+		return fmt.Errorf("certificate for %s expired %s", wildcard, notAfter.Format(time.DateOnly))
+	case left <= m.certWarningWindow():
+		return Warnf("certificate for %s expires in %d day(s), on %s",
+			wildcard, int(left.Hours()/24), notAfter.Format(time.DateOnly))
+	}
+	return nil
+}
+
+// certDir is where hz keeps issued certificates. The default mirrors
+// letsencrypt.New, so an empty config field does not turn every wildcard watch
+// into a read of a relative path.
+func (m *Monitor) certDir() string {
+	if cfg := m.cfg(); cfg != nil && cfg.SSLCertDir != "" {
+		return cfg.SSLCertDir
+	}
+	return "/etc/letsencrypt"
+}
+
 // dialAddrFor decides where to actually connect for a TLS check.
 //
 // Normally that is the hostname itself. But hz sits behind its own public IP,
@@ -1085,6 +1237,17 @@ func (m *Monitor) sendNotification(check config.ServiceCheck, checkErr error, st
 		message = fmt.Sprintf("Health check degraded for %s (%s)\n\nTarget: %s\nWarning: %s",
 			check.Name, check.Type, check.Target, checkErr.Error())
 		priority, tags = "default", "warning"
+	}
+
+	// A certificate watch reads differently from a degraded service: what is
+	// expiring is a file on this box on a known date, and the operator's next
+	// move is to renew it, not to go looking at a backend.
+	if check.Type == CheckTypeWildcardCert && checkErr != nil {
+		title = fmt.Sprintf("🟡 wildcard certificate for %s", check.Target)
+		message = fmt.Sprintf("%s\n\nCheck: %s\nCertificate: %s\nPath: %s",
+			checkErr.Error(), check.Name, check.Target,
+			letsencrypt.CertPathsFor(m.certDir(), check.Target).Fullchain)
+		priority, tags = "default", "warning,calendar"
 	}
 
 	body := bytes.NewBufferString(message)
