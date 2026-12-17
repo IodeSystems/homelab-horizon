@@ -120,6 +120,13 @@ func TestWildcardRouteCertWatchedAlertedAndListedWithExpiry(t *testing.T) {
 	// the truncated 2.
 	expiry := time.Now().Add(74 * time.Hour)
 	writeWildcardCert(t, certDir, "*.app.dun.iodesystems.com", expiry)
+	// What the warning must name is the date the CERTIFICATE carries, and a
+	// parsed x509 NotAfter comes back in UTC — so the expectation is formatted
+	// in UTC too. Comparing it against the local rendering made the test depend
+	// on the wall clock: at a local time whose +74h falls in one UTC day and a
+	// different local day (any evening west of UTC), the two dates differ and
+	// the assertions fail on a certificate that says exactly the right thing.
+	wantDate := expiry.UTC().Format(time.DateOnly)
 
 	m := New(cfg)
 
@@ -160,7 +167,7 @@ func TestWildcardRouteCertWatchedAlertedAndListedWithExpiry(t *testing.T) {
 	if !strings.Contains(status.LastError, "expires in 3 day(s)") {
 		t.Errorf("warning does not say how long is left: %q", status.LastError)
 	}
-	if !strings.Contains(status.LastError, expiry.Format(time.DateOnly)) {
+	if !strings.Contains(status.LastError, wantDate) {
 		t.Errorf("warning does not name the expiry date: %q", status.LastError)
 	}
 
@@ -172,7 +179,7 @@ func TestWildcardRouteCertWatchedAlertedAndListedWithExpiry(t *testing.T) {
 	if !strings.Contains(sent[0], "*.app.dun.iodesystems.com") {
 		t.Errorf("notification does not name the route: %q", sent[0])
 	}
-	if !strings.Contains(sent[0], expiry.Format(time.DateOnly)) {
+	if !strings.Contains(sent[0], wantDate) {
 		t.Errorf("notification does not carry the expiry: %q", sent[0])
 	}
 
@@ -191,7 +198,7 @@ func TestWildcardRouteCertWatchedAlertedAndListedWithExpiry(t *testing.T) {
 	if row.Target != "*.app.dun.iodesystems.com" || row.Status != StatusWarning {
 		t.Errorf("listed row = %+v", *row)
 	}
-	if !strings.Contains(row.LastError, expiry.Format(time.DateOnly)) {
+	if !strings.Contains(row.LastError, wantDate) {
 		t.Errorf("listed row does not carry the expiry: %q", row.LastError)
 	}
 
