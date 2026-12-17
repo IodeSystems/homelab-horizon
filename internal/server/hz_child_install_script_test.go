@@ -383,7 +383,23 @@ func TestEnrolSeedLoadsAsTheChildsConfig(t *testing.T) {
 		t.Log("jq not installed: the seed is edited in Go, not by the script's program")
 		s := out.Seed
 		s.Services[0].Token = svcToken
-		seeded, _ = json.Marshal(s)
+		raw, _ := json.Marshal(s)
+		// The script's merge program rewrites the listen address under the same
+		// rule (hz_child_install_script.go: empty or ":8080" becomes
+		// 127.0.0.1:8080, so the child binds loopback and adds a VPN listener
+		// on the tunnel address). The seed type carries no listen_addr, so
+		// without this config.Load falls back to Default()'s ":8080" — every
+		// interface — and the two branches hand it different configs. The test
+		// would then pass or fail on whether jq is installed rather than on
+		// the seed, so this applies the rule the script applies.
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := doc["listen_addr"].(string); v == "" || v == ":"+childListenPort {
+			doc["listen_addr"] = "127.0.0.1:" + childListenPort
+		}
+		seeded, _ = json.Marshal(doc)
 	}
 	childDir := t.TempDir()
 	cfgPath := filepath.Join(childDir, "config.json")
