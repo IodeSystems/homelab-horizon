@@ -94,7 +94,7 @@ func TestChildScriptListenAddrTie(t *testing.T) {
 	program := scriptJQMerge(t)
 	cases := []struct {
 		name, current, want, seededGo string
-		seedable                       bool // empty or ":8080": the rule rewrites it
+		seedable                      bool // empty or ":8080": the rule rewrites it
 	}{
 		// seededGo is what a constant change childListenPort 8080 -> 9090
 		// would give: the port is used in both the trigger (":8080") and
