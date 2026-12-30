@@ -27,6 +27,10 @@ type apiTokenView struct {
 	LastUsedAt  *time.Time `json:"lastUsedAt,omitempty"`
 	LastUsedIP  string     `json:"lastUsedIp,omitempty"`
 	MFARequired bool       `json:"mfaRequired"`
+	// AllowedNets are the networks the token is accepted from; absent means
+	// anywhere.
+	AllowedNets  []string `json:"allowedNets,omitempty"`
+	NetLockError string   `json:"netLockError,omitempty"`
 }
 
 func tokenViews(tokens []db.APIToken) []apiTokenView {
@@ -35,8 +39,11 @@ func tokenViews(tokens []db.APIToken) []apiTokenView {
 		out = append(out, apiTokenView{
 			ID: t.ID, Name: t.Name, CreatedAt: t.CreatedAt,
 			ExpiresAt: t.ExpiresAt, LastUsedAt: t.LastUsedAt, LastUsedIP: t.LastUsedIP,
-			MFARequired: t.MFARequired,
+			MFARequired: t.MFARequired, NetLockError: t.NetLockError,
 		})
+		for _, n := range t.AllowedNets {
+			out[len(out)-1].AllowedNets = append(out[len(out)-1].AllowedNets, n.String())
+		}
 	}
 	return out
 }
@@ -68,6 +75,9 @@ func (s *Server) handleAPIAccountTokens(w http.ResponseWriter, r *http.Request) 
 			Days int    `json:"days,omitempty"`
 			// Off unless asked for: a token exists to work unattended.
 			MFARequired bool `json:"mfaRequired,omitempty"`
+			// Networks (CIDR, or a bare address for one host) the token may
+			// be used from. Empty: anywhere.
+			AllowedNets []string `json:"allowedNets,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSONError(w, http.StatusBadRequest, "Invalid JSON")
@@ -83,15 +93,22 @@ func (s *Server) handleAPIAccountTokens(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 
-		token, meta, err := s.users.CreateAPIToken(r.Context(), user.ID,
-			req.Name, time.Duration(req.Days)*24*time.Hour, req.MFARequired)
+		nets, err := db.ParseAllowedNets(strings.Join(req.AllowedNets, ","))
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+
+		token, meta, err := s.users.CreateAPITokenWith(r.Context(), user.ID, req.Name, db.APITokenOptions{
+			TTL: time.Duration(req.Days) * 24 * time.Hour, MFARequired: req.MFARequired, AllowedNets: nets,
+		})
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "could not create token: "+err.Error())
 			return
 		}
 		slog.Info("api token created",
 			"user", user.Username, "token", meta.Name, "token_id", meta.ID,
-			"expires_days", req.Days, "ip", s.getClientIP(r))
+			"expires_days", req.Days, "nets", req.AllowedNets, "ip", s.getClientIP(r))
 
 		// The only time the raw token exists outside the database.
 		writeJSON(w, map[string]any{
@@ -136,4 +153,53 @@ func (s *Server) handleAPIAccountTokenDelete(w http.ResponseWriter, r *http.Requ
 	}
 	slog.Info("api token revoked", "user", user.Username, "token_id", id, "ip", s.getClientIP(r))
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+// POST /api/v1/account/tokens/rotate   Authorization: Bearer <the token>
+//
+// A personal token replaces itself: the response carries a new token with the
+// same owner, name, expiry, code requirement and network lock, and the
+// presented one stops working at once. Only the token itself can ask, not a
+// session naming it: whoever holds it gains nothing they did not have, and an
+// unattended job can rotate its own credential on a schedule. It is
+// authenticated like any other use, so a locked token rotates only from inside
+// its networks and a code-requiring one needs its code.
+func (s *Server) handleAPIAccountTokenRotate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	tok := requestBearer(r)
+	if !strings.HasPrefix(tok, db.APITokenPrefix) {
+		writeJSONError(w, http.StatusUnauthorized,
+			"Present the personal token to rotate as the bearer: a token rotates itself")
+		return
+	}
+	user := s.currentUser(r)
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+	_, old, err := s.users.LookupAPIToken(r.Context(), tok, s.getClientIP(r))
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+	token, next, err := s.users.RotateAPIToken(r.Context(), old)
+	if errors.Is(err, db.ErrNotFound) {
+		writeJSONError(w, http.StatusUnauthorized, "token was revoked or rotated meanwhile")
+		return
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "could not rotate: "+err.Error())
+		return
+	}
+	slog.Info("api token rotated by its holder",
+		"user", user.Username, "token", next.Name, "from_id", old.ID, "token_id", next.ID,
+		"ip", s.getClientIP(r))
+	writeJSON(w, map[string]any{
+		"token": token,
+		"meta":  tokenViews([]db.APIToken{*next})[0],
+		"note":  "The old token no longer works. Store this one now: it is not shown again.",
+	})
 }

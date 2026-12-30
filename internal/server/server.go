@@ -1410,6 +1410,7 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/account/passkey/test/finish", s.handleAPIAccountPasskeyTestFinish)
 	mux.HandleFunc("/api/v1/account/tokens", s.handleAPIAccountTokens)
 	mux.HandleFunc("/api/v1/account/tokens/", s.handleAPIAccountTokenDelete)
+	mux.HandleFunc("/api/v1/account/tokens/rotate", s.handleAPIAccountTokenRotate)
 	mux.HandleFunc("/api/v1/pci/controls", s.handleAPIPCIControls)
 	mux.HandleFunc("/api/v1/pci/level", s.handleAPIPCILevel)
 	mux.HandleFunc("/api/v1/mfa/exception", s.handleAPIMFAException)

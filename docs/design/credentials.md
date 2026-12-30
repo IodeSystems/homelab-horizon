@@ -7,7 +7,7 @@ answer. Every row is checked against the code, not recalled.
 | Credential | Held by | Rotate | Old one dies |
 |---|---|---|---|
 | **Shared admin token** (`<config>.token`) | the operator's password manager, `~/.hz_config`, MCP clients | Settings → System → *Rotate the admin token*, or `OTP=<code> hz admin-token rotate`: named admin + current code, at once. Console: `homelab-horizon admin-token rotate`, then restart | at once (web, CLI); at restart (console) |
-| Personal API token (`hz_pat_`) | a person's scripts | Account → API tokens: create a new one, revoke the old | on revoke |
+| Personal API token (`hz_pat_`) | a person's scripts | the token itself: `hz token rotate` (`POST /api/v1/account/tokens/rotate`, bearer = the token); or Account → API tokens: create a new one, revoke the old | on rotate or revoke |
 | Proposer token (`hz_prop_`) | an agent | Proposals → *Who can propose*: revoke, mint again | on revoke |
 | Service token (hz-client) | a service's deploy | its holder: `hz-client token roll` (`POST /api/token/roll`). An admin, without the token: the service's Integration dialog → *Rotate token* (`POST /api/v1/services/token/rotate`), which a proposal may also ask for | at once: one token per service after a roll |
 | Build agent (`hzb_`) | a build host | mint again under the same name (`rotated: true`) | at once |
@@ -54,3 +54,26 @@ package for either slipping back in.
 - **A proposer reads only statuses** of what its approved proposal did (the
   leak this started from: `TestProposerNeverReadsASuccessfulResponse`). An
   admin sees the full responses.
+
+## Personal token constraints
+
+A personal token can carry three constraints, all fixed at creation
+(`internal/db/api_tokens.go`, `APITokenOptions`):
+
+- **expiry** (`--days`);
+- **a one-time code** on every request (`--require-otp`, header `X-HZ-OTP`);
+- **a network lock** (`--net`, Account → "Only from these networks"): CIDR
+  prefixes, or an address for one host. From anywhere else the token is
+  refused before `last_used` is written, and the refusal is logged. The client
+  address is `getClientIP`: the first `X-Forwarded-For` entry only from a
+  trusted proxy, and HAProxy deletes any client-supplied one before adding its
+  own (`internal/haproxy/render.go`). A stored lock that does not parse refuses
+  the token rather than reading as "anywhere" (CLAUDE.md #2); the list still
+  shows it, with the fault, so it can be revoked.
+
+Rotation (`RotateAPIToken`) copies all three and keeps the expiry date, so a
+token cannot widen its lock, drop its code or extend its life by rotating
+itself. It is authenticated like any use: a locked token rotates only from
+inside its networks, a code-requiring one only with its code. Enforced:
+`internal/server/token_networks_test.go`, `cmd/hz/token_test.go`,
+`ui/src/components/tokens.render.selftest.tsx`.

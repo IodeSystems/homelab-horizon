@@ -70,3 +70,4 @@ ui/.rendercheck-mfa
 ui/.rendercheck-rekey
 ui/.rendercheck-observability
 ui/.rendercheck-proposals
+ui/.rendercheck-tokens

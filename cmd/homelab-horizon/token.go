@@ -60,11 +60,13 @@ func newTokenCreateCmd(opts *serveOpts) *cobra.Command {
 	var username, name string
 	var days int
 	var requireOTP bool
+	var nets []string
 
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Mint a personal API token for a user",
 		Example: "  homelab-horizon token create --user carl --name ci-deploy\n" +
+			"  homelab-horizon token create --user carl --name office-cron --net 192.168.1.0/24\n" +
 			"  homelab-horizon token create --user carl --name laptop --days 90",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -77,8 +79,13 @@ func newTokenCreateCmd(opts *serveOpts) *cobra.Command {
 					return fmt.Errorf("%s is disabled; enable the account before giving it a credential", username)
 				}
 
-				token, meta, err := store.CreateAPIToken(ctx, user.ID, name,
-					time.Duration(days)*24*time.Hour, requireOTP)
+				allowed, err := db.ParseAllowedNets(strings.Join(nets, ","))
+				if err != nil {
+					return err
+				}
+				token, meta, err := store.CreateAPITokenWith(ctx, user.ID, name, db.APITokenOptions{
+					TTL: time.Duration(days) * 24 * time.Hour, MFARequired: requireOTP, AllowedNets: allowed,
+				})
 				if err != nil {
 					return err
 				}
@@ -90,6 +97,9 @@ func newTokenCreateCmd(opts *serveOpts) *cobra.Command {
 				say(errOut, "Created %q for %s", meta.Name, user.Username)
 				if meta.ExpiresAt != nil {
 					say(errOut, ", expires %s", meta.ExpiresAt.Format(time.DateOnly))
+				}
+				if len(allowed) > 0 {
+					say(errOut, "\nUsable only from %s.", strings.Join(nets, ", "))
 				}
 				if requireOTP {
 					say(errOut, "\nThis token also needs a one-time code on every "+
@@ -111,6 +121,8 @@ func newTokenCreateCmd(opts *serveOpts) *cobra.Command {
 	cmd.Flags().BoolVar(&requireOTP, "require-otp", false,
 		"also demand a one-time code on every request (default: no, so the token "+
 			"works unattended)")
+	cmd.Flags().StringSliceVar(&nets, "net", nil,
+		"only accept the token from this network (CIDR, or an address for one host); repeat or comma-separate")
 	_ = cmd.MarkFlagRequired("user")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd

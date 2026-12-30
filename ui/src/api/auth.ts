@@ -417,6 +417,10 @@ export type APIToken = {
   lastUsedAt?: string;
   lastUsedIp?: string;
   mfaRequired: boolean;
+  // Networks the token is accepted from; absent means anywhere.
+  allowedNets?: string[];
+  // Set when the stored lock is unreadable: the token is refused until revoked.
+  netLockError?: string;
 };
 
 export function useAPITokens() {
@@ -429,7 +433,12 @@ export function useAPITokens() {
 export function useCreateAPIToken() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; days: number; mfaRequired: boolean }) =>
+    mutationFn: (body: {
+      name: string;
+      days: number;
+      mfaRequired: boolean;
+      allowedNets?: string[];
+    }) =>
       apiFetch<{ token: string; meta: APIToken; note: string }>("/account/tokens", {
         method: "POST",
         body: JSON.stringify(body),

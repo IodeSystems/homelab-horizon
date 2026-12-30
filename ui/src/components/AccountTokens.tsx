@@ -103,7 +103,35 @@ export default function AccountTokens() {
   );
 }
 
-function TokenRow({
+// A token's network lock as the list shows it: the networks, or the fault if
+// the stored lock is unreadable (the server refuses such a token).
+export function TokenLock({ token }: { token: APIToken }) {
+  if (token.netLockError) {
+    return (
+      <Chip
+        size="small"
+        color="error"
+        variant="outlined"
+        label="lock unreadable: refused"
+        title={token.netLockError}
+        data-token-lock="error"
+        sx={{ ml: 1 }}
+      />
+    );
+  }
+  if (!token.allowedNets?.length) return null;
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      label={`only from ${token.allowedNets.join(", ")}`}
+      data-token-lock={token.allowedNets.join(",")}
+      sx={{ ml: 1 }}
+    />
+  );
+}
+
+export function TokenRow({
   token,
   onRevoke,
   busy,
@@ -133,6 +161,7 @@ function TokenRow({
           {token.mfaRequired && (
             <Chip size="small" variant="outlined" label="needs a code" sx={{ ml: 1 }} />
           )}
+          <TokenLock token={token} />
         </Typography>
         <Typography variant="caption" color="text.secondary">
           {/* Last use is the field that decides whether a token can be removed,
@@ -176,11 +205,13 @@ function CreateDialog({
   const [name, setName] = useState("");
   const [days, setDays] = useState(0);
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [nets, setNets] = useState("");
 
   const close = () => {
     setName("");
     setDays(0);
     setMfaRequired(false);
+    setNets("");
     create.reset();
     onClose();
   };
@@ -235,6 +266,21 @@ function CreateDialog({
           lives somewhere you trust less than a secrets store: the scripts then
           need <code>OTP=123456</code> alongside the command.
         </Typography>
+
+        <TextField
+          fullWidth
+          label="Only from these networks"
+          placeholder="192.168.1.0/24, 10.100.0.7"
+          value={nets}
+          onChange={(e) => setNets(e.target.value)}
+          helperText="Optional. CIDR networks, or an address for one host, comma-separated. Empty: usable from anywhere. A copy used from anywhere else is refused, and the refusal is logged."
+          sx={{ mt: 3 }}
+          inputProps={{ "data-token-nets": "" }}
+        />
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+          The lock, code and expiry are fixed once created. A token can replace
+          itself, keeping all three: <code>hz token rotate</code>.
+        </Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={close}>Cancel</Button>
@@ -243,7 +289,15 @@ function CreateDialog({
           disabled={create.isPending || !name.trim()}
           onClick={() =>
             create.mutate(
-              { name: name.trim(), days, mfaRequired },
+              {
+                name: name.trim(),
+                days,
+                mfaRequired,
+                allowedNets: nets
+                  .split(/[\s,]+/)
+                  .map((n) => n.trim())
+                  .filter(Boolean),
+              },
               { onSuccess: (r) => onIssued(r.token, r.meta.name) },
             )
           }

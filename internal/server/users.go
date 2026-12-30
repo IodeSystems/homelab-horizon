@@ -61,6 +61,11 @@ func (s *Server) currentUser(r *http.Request) *db.User {
 	// and this one names a person, so 8.2.1 holds for scripted actions too.
 	if tok := requestBearer(r); strings.HasPrefix(tok, db.APITokenPrefix) {
 		user, meta, err := s.users.LookupAPIToken(r.Context(), tok, s.getClientIP(r))
+		if errors.Is(err, db.ErrTokenNetwork) {
+			// Worth a line: a valid token from the wrong place is most likely
+			// a copy that left the network it was locked to.
+			slog.Warn("api token refused: outside its networks", "ip", s.getClientIP(r))
+		}
 		if err != nil {
 			// Deliberately not falling through to the cookie: a request that
 			// presented a token meant to use it, and quietly authenticating it

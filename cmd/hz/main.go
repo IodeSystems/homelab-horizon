@@ -19,7 +19,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -82,6 +81,8 @@ COMMANDS
                                      code (HZ_TOKEN=hz_prop_…), or decide one (OTP=<code>).
                                      'hz proposal' for detail
   admin-token rotate                 Replace the shared admin token (OTP=<code>)
+  token rotate                       Replace the personal token in use with a new one
+                                     (same lock, code and expiry); updates ~/.hz_config
   domain list [--json]               List every known domain: service, zone, HTTPS coverage, cert
   domain ssl add <domain>...         Give domains HTTPS (adds the SubZone that covers them)
   domain ssl rm <domain>... --confirm
@@ -556,6 +557,8 @@ func dispatch(c *client, cmd string, rest []string) error {
 		err = runProposal(c, rest)
 	case "admin-token":
 		err = runAdminToken(c, rest)
+	case "token":
+		err = runToken(c, rest)
 	case "feed":
 		err = runFeed(c, rest)
 	case "lines":
@@ -597,11 +600,7 @@ type config struct {
 func loadConfig(flagHost, flagToken string) (config, error) {
 	var cfg config
 
-	path := os.Getenv("HZ_CONFIG")
-	if path == "" {
-		home, _ := os.UserHomeDir()
-		path = filepath.Join(home, ".hz_config")
-	}
+	path := hzConfigPath()
 	if b, err := os.ReadFile(path); err == nil {
 		if err := json.Unmarshal(b, &cfg); err != nil {
 			return cfg, fmt.Errorf("parsing %s: %w", path, err)
