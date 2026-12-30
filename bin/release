@@ -4,10 +4,27 @@
 # Usage:
 #   ./bin/release           # auto-bump patch from latest tag
 #   ./bin/release v0.2.0    # explicit version (vMAJOR.MINOR.PATCH)
+#   ./bin/release --publish v0.6.0
+#                           # publish a tag that already exists on origin, e.g.
+#                           # one `aw4 release promote` pushed: build it in a
+#                           # throwaway worktree and create the GitHub release.
+#                           # Never tags or moves a branch. A -rc.N tag is
+#                           # published as a prerelease.
 #
-# Flow: preflight → smoke build → tag → cross-compile → push tag → gh release.
-# Preflight refuses on non-main, dirty tree, or origin drift — a wrong tag
-# pushed to the world is hard to walk back cleanly.
+# Release lines (the vN.N.x model): run it ON a line branch, e.g. v0.6.x.
+#   ./bin/release           # next RC on the line: v0.6.0-rc.1, -rc.2, ...;
+#                           # after a Final v0.6.0, the next is v0.6.1-rc.1
+#   ./bin/release v0.6.0    # the Final, normally on the same commit as the
+#                           # last RC
+# On a line, the version must belong to it, an RC is published as a
+# prerelease, and main is fast-forwarded to the new tag (main tracks the
+# latest RC or Final). A main that cannot fast-forward is left alone, loudly.
+# Plain releases from main still work as before.
+#
+# Flow: preflight → smoke build → tag → cross-compile → push tag → gh release
+# (→ move main, on a line). Preflight refuses on any other branch, a dirty
+# tree, or origin drift — a wrong tag pushed to the world is hard to walk back
+# cleanly.
 
 set -euo pipefail
 
@@ -27,8 +44,56 @@ command -v golangci-lint >/dev/null 2>&1 \
   || err "golangci-lint not installed — go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"
 [ -f Makefile ] || err "must run from the repo root"
 
+# ----- publish an existing tag ---------------------------------------------
+
+if [ "${1:-}" = "--publish" ]; then
+  VERSION="${2:-}"
+  [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] \
+    || err "--publish needs vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N (got '${VERSION}')"
+  note "fetching tags..."
+  git fetch origin --tags >/dev/null
+  remote_tag="$(git ls-remote origin "refs/tags/$VERSION^{}" "refs/tags/$VERSION" | head -n1 | cut -f1)"
+  [ -n "$remote_tag" ] || err "tag $VERSION is not on origin: push or promote it first"
+  commit="$(git rev-parse "$VERSION^{commit}")"
+  [ "$commit" = "$(git rev-parse "$remote_tag^{commit}")" ] \
+    || err "local tag $VERSION ($commit) differs from origin's: fix the local tag first"
+  ! gh release view "$VERSION" >/dev/null 2>&1 \
+    || err "a GitHub release for $VERSION already exists"
+
+  wt="$(mktemp -d)"
+  cleanup() { git worktree remove --force "$wt" >/dev/null 2>&1 || true; rm -rf "$wt"; }
+  trap cleanup EXIT
+  note "checking out $VERSION ($commit) in $wt..."
+  git worktree add --detach "$wt" "$VERSION" >/dev/null
+
+  note "check (gofmt + vet + lint) at $VERSION..."
+  make -C "$wt" check
+  note "release build (cross-compile) at $VERSION..."
+  make -C "$wt" release
+
+  pre=()
+  [[ "$VERSION" == *-rc.* ]] && pre=(--prerelease)
+  note "creating GitHub release..."
+  gh release create "$VERSION" \
+    --verify-tag \
+    --title "$VERSION" \
+    --generate-notes \
+    "${pre[@]}" \
+    "$wt/dist/${BINARY_NAME}-linux-amd64.tar.gz" \
+    "$wt/dist/${BINARY_NAME}-linux-arm64.tar.gz" \
+    "$wt/dist/${BINARY_NAME}-linux-armv7.tar.gz"
+  repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+  note "done — https://github.com/${repo}/releases/tag/${VERSION}"
+  exit 0
+fi
+
 branch="$(git rev-parse --abbrev-ref HEAD)"
-[ "$branch" = "$MAIN_BRANCH" ] || err "must release from $MAIN_BRANCH (on $branch)"
+LINE=""
+if [[ "$branch" =~ ^v([0-9]+)\.([0-9]+)\.x$ ]]; then
+  LINE="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+elif [ "$branch" != "$MAIN_BRANCH" ]; then
+  err "must release from $MAIN_BRANCH or a release line vN.N.x (on $branch)"
+fi
 
 git diff --quiet && git diff --cached --quiet \
   || err "working tree has uncommitted changes"
@@ -36,17 +101,32 @@ git diff --quiet && git diff --cached --quiet \
   || err "working tree has untracked files"
 
 note "fetching origin..."
-git fetch origin "$MAIN_BRANCH" --tags >/dev/null
+git fetch origin "$branch" "$MAIN_BRANCH" --tags >/dev/null
 
 local_sha="$(git rev-parse HEAD)"
-remote_sha="$(git rev-parse "origin/$MAIN_BRANCH")"
+remote_sha="$(git rev-parse "origin/$branch")"
 [ "$local_sha" = "$remote_sha" ] \
-  || err "local $MAIN_BRANCH ($local_sha) differs from origin ($remote_sha)"
+  || err "local $branch ($local_sha) differs from origin ($remote_sha)"
 
 # ----- resolve version -----------------------------------------------------
 
 if [ $# -gt 0 ]; then
   VERSION="$1"
+elif [ -n "$LINE" ]; then
+  # The newest tag on this line, RCs included, by version order. "-rc" is
+  # spelled "~rc" for the sort, because sort -V puts "~" before the end of a
+  # string: v0.6.0-rc.2 sorts BEFORE v0.6.0, and rc.10 after rc.2.
+  last="$(git tag --list "${LINE}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' \
+    | sed 's/-rc/~rc/' | sort -V | sed 's/~rc/-rc/' | tail -n1 || true)"
+  if [ -z "$last" ]; then
+    VERSION="${LINE}.0-rc.1"
+  elif [[ "$last" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)-rc\.([0-9]+)$ ]]; then
+    VERSION="${BASH_REMATCH[1]}-rc.$((BASH_REMATCH[2] + 1))"
+  else
+    IFS='.' read -r major minor patch <<<"${last#v}"
+    VERSION="v${major}.${minor}.$((patch + 1))-rc.1"
+  fi
+  note "next on ${branch}: ${last:-none} -> $VERSION"
 else
   last="$(git tag --sort=-version:refname \
     | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
@@ -60,8 +140,14 @@ else
   fi
 fi
 
-[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-  || err "version must be vMAJOR.MINOR.PATCH (got $VERSION)"
+if [ -n "$LINE" ]; then
+  [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] \
+    || err "version must be vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-rc.N (got $VERSION)"
+  [[ "$VERSION" == "$LINE".* ]] || err "$VERSION is not on the $branch line"
+else
+  [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || err "version must be vMAJOR.MINOR.PATCH (got $VERSION)"
+fi
 ! git rev-parse "$VERSION" >/dev/null 2>&1 \
   || err "tag $VERSION already exists"
 
@@ -90,12 +176,26 @@ note "pushing tag..."
 git push origin "$VERSION"
 
 note "creating GitHub release..."
+pre=()
+[[ "$VERSION" == *-rc.* ]] && pre=(--prerelease)
 gh release create "$VERSION" \
   --title "$VERSION" \
   --generate-notes \
+  "${pre[@]}" \
   "dist/${BINARY_NAME}-linux-amd64.tar.gz" \
   "dist/${BINARY_NAME}-linux-arm64.tar.gz" \
   "dist/${BINARY_NAME}-linux-armv7.tar.gz"
+
+# main tracks the latest RC or Final of the line. Fast-forward only: a main
+# that has moved somewhere else is a question for a person, not for a push.
+if [ -n "$LINE" ]; then
+  if git merge-base --is-ancestor "origin/$MAIN_BRANCH" "$VERSION^{commit}"; then
+    note "moving $MAIN_BRANCH to $VERSION..."
+    git push origin "$VERSION^{commit}:refs/heads/$MAIN_BRANCH"
+  else
+    note "LOUD: $MAIN_BRANCH is not an ancestor of $VERSION; it was NOT moved — reconcile it by hand"
+  fi
+fi
 
 repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 note "done — https://github.com/${repo}/releases/tag/${VERSION}"
