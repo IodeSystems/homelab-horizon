@@ -159,6 +159,30 @@ type PasskeyBlob struct {
 	PublicKey    string   `json:"publicKey"`
 	AAGUID       string   `json:"aaguid,omitempty"`
 	Transports   []string `json:"transports,omitempty"`
+	// Flags is the credential record's authenticator flags byte (UP, UV,
+	// BE, BS). nil: stored before hz kept it, which is unknown, not zero —
+	// a synced passkey is backup-eligible and the library refuses an
+	// assertion whose BE disagrees with the record.
+	Flags *uint8 `json:"flags,omitempty"`
+}
+
+// SetPasskeyFlags records a passkey's flags byte in its blob.
+func (d *DB) SetPasskeyFlags(ctx context.Context, id string, flags uint8) error {
+	var data string
+	if err := d.QueryRowContext(ctx, `SELECT data FROM credentials WHERE id = ? AND kind = ?`, id, KindPasskey).Scan(&data); err != nil {
+		return err
+	}
+	var blob PasskeyBlob
+	if err := json.Unmarshal([]byte(data), &blob); err != nil {
+		return err
+	}
+	blob.Flags = &flags
+	encoded, err := json.Marshal(blob)
+	if err != nil {
+		return err
+	}
+	_, err = d.ExecContext(ctx, `UPDATE credentials SET data = ? WHERE id = ?`, string(encoded), id)
+	return err
 }
 
 // AddPasskey stores a passkey credential.

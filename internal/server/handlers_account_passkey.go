@@ -246,6 +246,7 @@ func (s *Server) handleAPILoginPasskeyFinish(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, "Could not parse the authenticator response: "+err.Error())
 		return
 	}
+	waUser.unknown.adopt(waUser.creds, parsed, user.Username)
 	credential, err := rp.ValidateLogin(waUser, session, parsed)
 	if err != nil {
 		slog.Warn("failed second factor", "user", user.Username, "ip", s.getClientIP(r), "kind", "passkey")
@@ -264,6 +265,9 @@ func (s *Server) handleAPILoginPasskeyFinish(w http.ResponseWriter, r *http.Requ
 		if err := s.users.TouchCredential(r.Context(), stored[i].ID,
 			credential.Authenticator.SignCount, credential.Authenticator.CloneWarning); err != nil {
 			slog.Warn("could not update passkey counter", "credential", stored[i].ID, "error", err)
+		}
+		if err := s.users.SetPasskeyFlags(r.Context(), stored[i].ID, credentialFlagsByte(credential)); err != nil {
+			slog.Warn("could not update passkey flags", "credential", stored[i].ID, "error", err)
 		}
 		if credential.Authenticator.CloneWarning {
 			slog.Error("passkey signature counter went backwards; the authenticator may be cloned",
@@ -370,6 +374,7 @@ func (s *Server) handleAPIAccountPasskeyTestFinish(w http.ResponseWriter, r *htt
 		writeJSONError(w, http.StatusBadRequest, "Could not parse the authenticator response: "+err.Error())
 		return
 	}
+	waUser.unknown.adopt(waUser.creds, parsed, user.Username)
 	credential, err := rp.ValidateLogin(waUser, session, parsed)
 	if err != nil {
 		// The library's reason is the whole diagnosis — origin mismatch, bad
@@ -402,6 +407,9 @@ func (s *Server) handleAPIAccountPasskeyTestFinish(w http.ResponseWriter, r *htt
 		if err := s.users.TouchCredential(r.Context(), stored[i].ID,
 			credential.Authenticator.SignCount, cloned); err != nil {
 			slog.Warn("could not update passkey counter", "credential", stored[i].ID, "error", err)
+		}
+		if err := s.users.SetPasskeyFlags(r.Context(), stored[i].ID, credentialFlagsByte(credential)); err != nil {
+			slog.Warn("could not update passkey flags", "credential", stored[i].ID, "error", err)
 		}
 		if cloned {
 			slog.Error("passkey signature counter went backwards; the authenticator may be cloned",

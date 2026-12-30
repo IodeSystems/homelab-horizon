@@ -107,8 +107,9 @@ func (s *ceremonyStore) pruneLocked() {
 // scoped-ceremony flow reads the user handle back, since we always know which
 // peer is calling before the ceremony starts.
 type peerUser struct {
-	name  string
-	creds []webauthn.Credential
+	name    string
+	creds   []webauthn.Credential
+	unknown flagsUnknown
 }
 
 func (u *peerUser) WebAuthnID() []byte                         { return []byte(u.name) }
@@ -134,6 +135,7 @@ func passkeyToCredential(k config.Passkey) (webauthn.Credential, error) {
 	}
 	c.Authenticator.SignCount = k.SignCount
 	c.Authenticator.CloneWarning = k.CloneWarning
+	applyStoredFlags(&c, k.Flags)
 	for _, t := range strings.Split(k.Transports, ",") {
 		if t = strings.TrimSpace(t); t != "" {
 			c.Transport = append(c.Transport, protocol.AuthenticatorTransport(t))
@@ -159,6 +161,7 @@ func credentialToPasskey(c *webauthn.Credential, label string) config.Passkey {
 		CloneWarning: c.Authenticator.CloneWarning,
 		Transports:   strings.Join(transports, ","),
 		AddedAt:      time.Now().Unix(),
+		Flags:        storedFlagsPtr(c),
 	}
 }
 
@@ -168,14 +171,18 @@ func credentialToPasskey(c *webauthn.Credential, label string) config.Passkey {
 func peerWebAuthnUser(cfg *config.Config, name string) (*peerUser, error) {
 	stored := cfg.PasskeysFor(name)
 	creds := make([]webauthn.Credential, 0, len(stored))
+	unknown := flagsUnknown{}
 	for _, k := range stored {
 		c, err := passkeyToCredential(k)
 		if err != nil {
 			return nil, fmt.Errorf("peer %q: %w", name, err)
 		}
+		if k.Flags == nil {
+			unknown[string(c.ID)] = true
+		}
 		creds = append(creds, c)
 	}
-	return &peerUser{name: name, creds: creds}, nil
+	return &peerUser{name: name, creds: creds, unknown: unknown}, nil
 }
 
 // webAuthnRP builds the relying party from kiosk_url.

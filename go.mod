@@ -26,6 +26,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.76.4
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-migrate/migrate/v4 v4.20.1
@@ -75,7 +76,6 @@ require (
 	github.com/digitalocean/godo v1.260.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

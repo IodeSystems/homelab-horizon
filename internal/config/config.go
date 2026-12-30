@@ -2855,6 +2855,9 @@ type Passkey struct {
 	CloneWarning bool   `json:"clone_warning,omitempty"`
 	Transports   string `json:"transports,omitempty"` // comma-joined hints ("internal,hybrid")
 	AddedAt      int64  `json:"added_at,omitempty"`
+	// Flags: the authenticator flags byte (UP, UV, BE, BS). nil = stored
+	// before hz kept it: unknown, not zero (a synced passkey is BE).
+	Flags *uint8 `json:"flags,omitempty"`
 }
 
 // PasskeysFor returns a peer's credentials, nil if it has none.
@@ -2897,12 +2900,13 @@ func (c *Config) DeletePasskey(name, credentialID string) bool {
 // UpdatePasskeySignCount records the counter an assertion reported. A counter
 // that fails to advance is the only cloned-authenticator signal the protocol
 // offers, so it is persisted even though nothing rejects on it yet.
-func (c *Config) UpdatePasskeySignCount(name, credentialID string, count uint32, cloneWarning bool) {
+func (c *Config) UpdatePasskeySignCount(name, credentialID string, count uint32, cloneWarning bool, flags uint8) {
 	keys := c.PasskeysFor(name)
 	for i := range keys {
 		if keys[i].CredentialID == credentialID {
 			keys[i].SignCount = count
 			keys[i].CloneWarning = cloneWarning
+			keys[i].Flags = &flags
 			return
 		}
 	}

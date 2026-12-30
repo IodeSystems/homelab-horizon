@@ -30,8 +30,9 @@ import (
 // property of what is being identified, not a disagreement about the right
 // answer.
 type accountUser struct {
-	user  *db.User
-	creds []webauthn.Credential
+	user    *db.User
+	creds   []webauthn.Credential
+	unknown flagsUnknown
 }
 
 func (u *accountUser) WebAuthnID() []byte                         { return []byte(u.user.ID) }
@@ -47,6 +48,7 @@ func (s *Server) accountWebAuthnUser(ctx context.Context, user *db.User) (*accou
 	}
 
 	creds := make([]webauthn.Credential, 0, len(stored))
+	unknown := flagsUnknown{}
 	for i := range stored {
 		blob, err := stored[i].Passkey()
 		if err != nil {
@@ -56,9 +58,12 @@ func (s *Server) accountWebAuthnUser(ctx context.Context, user *db.User) (*accou
 		if err != nil {
 			return nil, nil, fmt.Errorf("passkey %s: %w", stored[i].ID, err)
 		}
+		if blob.Flags == nil {
+			unknown[string(c.ID)] = true
+		}
 		creds = append(creds, c)
 	}
-	return &accountUser{user: user, creds: creds}, stored, nil
+	return &accountUser{user: user, creds: creds, unknown: unknown}, stored, nil
 }
 
 func blobToCredential(blob db.PasskeyBlob, signCount uint32, cloneWarning bool) (webauthn.Credential, error) {
@@ -79,6 +84,7 @@ func blobToCredential(blob db.PasskeyBlob, signCount uint32, cloneWarning bool) 
 	}
 	c.Authenticator.SignCount = signCount
 	c.Authenticator.CloneWarning = cloneWarning
+	applyStoredFlags(&c, blob.Flags)
 	for _, t := range blob.Transports {
 		if t = strings.TrimSpace(t); t != "" {
 			c.Transport = append(c.Transport, protocol.AuthenticatorTransport(t))
@@ -99,6 +105,7 @@ func credentialToBlob(c *webauthn.Credential) db.PasskeyBlob {
 		PublicKey:    base64.StdEncoding.EncodeToString(c.PublicKey),
 		AAGUID:       base64.StdEncoding.EncodeToString(c.Authenticator.AAGUID),
 		Transports:   transports,
+		Flags:        storedFlagsPtr(c),
 	}
 }
 

@@ -219,6 +219,7 @@ func (s *Server) handleAPIPasskeyAssertFinish(w http.ResponseWriter, r *http.Req
 		writeJSONError(w, http.StatusBadRequest, "invalid credential: "+err.Error())
 		return
 	}
+	user.unknown.adopt(user.creds, parsed, "peer "+peerName)
 	cred, err := wa.ValidateLogin(user, session, parsed)
 	if err != nil {
 		slog.Warn("passkey assertion failed", "peer", peerName, "err", err)
@@ -236,7 +237,7 @@ func (s *Server) handleAPIPasskeyAssertFinish(w http.ResponseWriter, r *http.Req
 
 	credID := credentialToPasskey(cred, "").CredentialID
 	if err := s.updateConfig(func(c *config.Config) {
-		c.UpdatePasskeySignCount(peerName, credID, cred.Authenticator.SignCount, cred.Authenticator.CloneWarning)
+		c.UpdatePasskeySignCount(peerName, credID, cred.Authenticator.SignCount, cred.Authenticator.CloneWarning, credentialFlagsByte(cred))
 		c.SetMFASession(peerName, expiry)
 	}); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
