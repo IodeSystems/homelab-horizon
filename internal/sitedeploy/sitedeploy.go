@@ -38,7 +38,12 @@ import (
 // Limits bound a single upload to guard against resource exhaustion.
 type Limits struct {
 	MaxBytes int64 // total uncompressed bytes across all files
-	MaxFiles int   // total regular files
+	// MaxFiles bounds every entry the upload creates: regular files AND
+	// directories, including the parents a deep path implies. Directories
+	// once went uncounted, so an archive of empty directories (a 512-byte
+	// header each, which gzip shrinks to almost nothing) could exhaust the
+	// gateway's inodes from inside the 256 MiB upload cap.
+	MaxFiles int
 }
 
 // DefaultLimits is a generous-but-finite cap for a static site.
@@ -255,8 +260,37 @@ func extractTarGz(r io.Reader, dest string, lim Limits) (int, int64, error) {
 	defer func() { _ = gz.Close() }()
 
 	tr := tar.NewReader(gz)
-	var files int
+	var files, entries int
 	var total int64
+	known := map[string]bool{dest: true}
+	// ensureDir creates dir and any missing parents up to dest, readable,
+	// counting each one it creates against the entry limit.
+	ensureDir := func(dir string) error {
+		var missing []string
+		for p := dir; !known[p]; p = filepath.Dir(p) {
+			if !strings.HasPrefix(p, dest+string(os.PathSeparator)) {
+				return fmt.Errorf("path escapes destination: %q", dir)
+			}
+			missing = append(missing, p)
+		}
+		for i := len(missing) - 1; i >= 0; i-- {
+			entries++
+			if entries > lim.MaxFiles {
+				return fmt.Errorf("archive exceeds %d entries", lim.MaxFiles)
+			}
+			if err := os.Mkdir(missing[i], dirMode); err != nil && !os.IsExist(err) {
+				return err
+			}
+			// Mkdir applies the umask, and the mode is the whole reason an
+			// unprivileged file server can read this tree now that nothing
+			// chowns it. Say it outright.
+			if err := os.Chmod(missing[i], dirMode); err != nil {
+				return err
+			}
+			known[missing[i]] = true
+		}
+		return nil
+	}
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -281,21 +315,16 @@ func extractTarGz(r io.Reader, dest string, lim Limits) (int, int64, error) {
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, dirMode); err != nil {
-				return 0, 0, err
-			}
-			// MkdirAll applies the process umask, and the mode is the whole
-			// reason an unprivileged file server can read this tree now that
-			// nothing chowns it. Say it outright.
-			if err := os.Chmod(target, dirMode); err != nil {
+			if err := ensureDir(target); err != nil {
 				return 0, 0, err
 			}
 		case tar.TypeReg:
 			files++
-			if files > lim.MaxFiles {
-				return 0, 0, fmt.Errorf("archive exceeds %d files", lim.MaxFiles)
+			entries++
+			if entries > lim.MaxFiles {
+				return 0, 0, fmt.Errorf("archive exceeds %d entries", lim.MaxFiles)
 			}
-			if err := mkdirAllReadable(filepath.Dir(target), dest); err != nil {
+			if err := ensureDir(filepath.Dir(target)); err != nil {
 				return 0, 0, err
 			}
 			n, err := writeFileLimited(target, tr, lim.MaxBytes-total)
@@ -319,21 +348,6 @@ const (
 	dirMode  = 0o755
 	fileMode = 0o644
 )
-
-// mkdirAllReadable is os.MkdirAll with the modes re-applied, because MkdirAll
-// narrows by the umask and stops at the first directory that already exists —
-// so a parent created by an earlier entry keeps whatever it got.
-func mkdirAllReadable(path, stopAt string) error {
-	if err := os.MkdirAll(path, dirMode); err != nil {
-		return err
-	}
-	for p := path; strings.HasPrefix(p, stopAt) && len(p) > len(stopAt); p = filepath.Dir(p) {
-		if err := os.Chmod(p, dirMode); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // writeFileLimited copies at most budget bytes from r into a new file at path,
 // erroring if the source is larger. Files are left world-readable (fileMode),

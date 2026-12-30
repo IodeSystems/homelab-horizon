@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -200,5 +202,39 @@ func TestDeploy_RefusesNonEmptyRealDir(t *testing.T) {
 	m := New(live, 5)
 	if _, err := m.Deploy(bytes.NewReader(tgz(t, map[string]string{"index.html": "v1"})), "20260101T000001Z", false, DefaultLimits); err == nil {
 		t.Error("expected refusal to clobber a non-empty real directory")
+	}
+}
+
+// Directories count against the entry limit, listed or implied. They once did
+// not, so empty directories (tiny once gzipped) could exhaust the gateway's
+// inodes from inside the upload cap.
+func TestDeploy_DirectoriesCountAgainstTheLimit(t *testing.T) {
+	lim := Limits{MaxBytes: 1 << 20, MaxFiles: 10}
+	m := New(filepath.Join(t.TempDir(), "site"), 5)
+
+	var dirs []*tar.Header
+	for i := 0; i < 11; i++ {
+		dirs = append(dirs, &tar.Header{Name: fmt.Sprintf("d%d/", i), Typeflag: tar.TypeDir, Mode: 0o755})
+	}
+	if _, err := m.Deploy(bytes.NewReader(tgzRaw(t, dirs, nil)), "20260101T000003Z", false, lim); err == nil {
+		t.Error("11 directories under a 10-entry limit were accepted")
+	}
+
+	deep := strings.Repeat("a/", 11) + "index.html"
+	if _, err := m.Deploy(bytes.NewReader(tgz(t, map[string]string{deep: "x"})), "20260101T000004Z", false, lim); err == nil {
+		t.Error("one file implying 11 parent directories was accepted under a 10-entry limit")
+	}
+
+	// A site within the limit still deploys, with its tree readable.
+	ok := map[string]string{"index.html": "x", "assets/app.js": "x", "assets/img/a.png": "x"}
+	res, err := m.Deploy(bytes.NewReader(tgz(t, ok)), "20260101T000005Z", false, lim)
+	if err != nil {
+		t.Fatalf("a 3-file, 2-directory site was refused: %v", err)
+	}
+	if res.Files != 3 {
+		t.Errorf("reported %d files, want 3 (directories are counted, not reported as files)", res.Files)
+	}
+	if got := served(t, m.live, "assets/img/a.png"); got != "x" {
+		t.Errorf("nested file served %q", got)
 	}
 }

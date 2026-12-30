@@ -319,6 +319,9 @@ func (s *Server) handleAPIEditService(w http.ResponseWriter, r *http.Request) {
 				editErr = err
 				return
 			}
+			// What a refused proxy (below) restores: fields are assigned one
+			// by one, so refusing late must put every one of them back.
+			orig := cfg.Services[i]
 			cfg.Services[i].Name = req.Name
 			cfg.Services[i].Domains = domains
 			cfg.Services[i].Forwards = forwards
@@ -401,6 +404,19 @@ func (s *Server) handleAPIEditService(w http.ResponseWriter, r *http.Request) {
 			// Integrations: full-replace, mirroring Proxy/DNS. The write path
 			// round-trips this, so an omit means "off".
 			cfg.Services[i].Integrations = requestIntegrations(req.Integrations)
+
+			// The add path's static_root guard, which an edit used to skip:
+			// without it one edit could root an ordinary site at "/". Checked
+			// when the root changes, so an unrelated edit to a service that
+			// predates a stricter rule still goes through.
+			if p := cfg.Services[i].Proxy; p != nil && p.StaticRoot != "" &&
+				(orig.Proxy == nil || orig.Proxy.StaticRoot != p.StaticRoot) {
+				if err := config.ValidateStaticRoot(p); err != nil {
+					cfg.Services[i] = orig
+					editErr = err
+					return
+				}
+			}
 
 			found = true
 			return

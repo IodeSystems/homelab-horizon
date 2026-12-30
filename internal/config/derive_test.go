@@ -734,7 +734,7 @@ func TestValidateService(t *testing.T) {
 		},
 		{
 			name:    "self with static_root rejected",
-			svc:     Service{Name: "admin", Domains: []string{"app.example.com"}, Proxy: &ProxyConfig{Self: true, StaticRoot: "/var/lib/homelab-horizon/x"}},
+			svc:     Service{Name: "admin", Domains: []string{"app.example.com"}, Proxy: &ProxyConfig{Self: true, StaticRoot: "/var/lib/homelab-horizon/web/x"}},
 			wantErr: "proxy.self",
 		},
 	}
@@ -1226,5 +1226,26 @@ func TestDeriveRoute53RecordsTTL(t *testing.T) {
 	}
 	if got["slow.example.com"] != 3600 {
 		t.Errorf("explicit TTL = %d, want 3600 (a service's own choice must win)", got["slow.example.com"])
+	}
+}
+
+// hz's own state directory and the system program directories are refused as
+// a static root; the managed web roots under the state directory are not.
+func TestStaticRootRefusesHzStateAndSystemPrograms(t *testing.T) {
+	for root, refused := range map[string]bool{
+		"/var/lib/homelab-horizon":                true,
+		"/var/lib/homelab-horizon/acme":           true,
+		"/var/lib/homelab-horizon/web":            true, // every site at once, and swap would replace it
+		"/var/lib/homelab-horizon/web/docs":       false,
+		"/var/lib/homelab-horizon/web/a/../../db": true, // cleaned before it is judged
+		"/usr/local/bin/site":                     true,
+		"/lib/x":                                  true,
+		"/srv/docs":                               false,
+		"/var/www/docs":                           false,
+	} {
+		err := ValidateStaticRoot(&ProxyConfig{StaticRoot: root})
+		if (err != nil) != refused {
+			t.Errorf("%s: err = %v, want refused=%v", root, err, refused)
+		}
 	}
 }

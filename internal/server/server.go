@@ -1555,7 +1555,26 @@ func (s *Server) handler() http.Handler {
 	s.replayMu.Lock()
 	s.replay = inner // what an approved proposal is replayed through (proposals.go)
 	s.replayMu.Unlock()
-	return securityHeadersMiddleware(inner)
+	return securityHeadersMiddleware(crossOriginGuard(inner))
+}
+
+// crossOriginGuard refuses a state-changing browser request from any origin
+// but hz's own (net/http.CrossOriginProtection: Sec-Fetch-Site, else Origin
+// against Host). The sessions are SameSite=Strict, which does NOT cover this:
+// "site" is the registrable domain, so every sibling name (a static site hz
+// serves, any service behind it) is same-site with hz's UI and the browser
+// sends the cookie. A text/plain form POST needs no preflight, and the JSON
+// handlers decode whatever body arrives. GET and HEAD pass, and so does a
+// client that is not a browser, which sends neither header: the CLI, agents
+// and hz-client are untouched. Pinned by cross_origin_test.go.
+func crossOriginGuard(next http.Handler) http.Handler {
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slog.Warn("refused a cross-origin request", "method", r.Method, "path", r.URL.Path,
+			"origin", r.Header.Get("Origin"), "sec_fetch_site", r.Header.Get("Sec-Fetch-Site"))
+		writeJSONError(w, http.StatusForbidden, "cross-origin request refused")
+	}))
+	return cop.Handler(next)
 }
 
 // securityHeadersMiddleware sets baseline security response headers on the

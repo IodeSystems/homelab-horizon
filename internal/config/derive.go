@@ -1254,23 +1254,8 @@ func (c *Config) ValidateService(svc *Service) error {
 		}
 	}
 
-	// Validate static-folder backend: mutually exclusive with proxying, absolute path.
-	if svc.Proxy != nil && svc.Proxy.StaticRoot != "" {
-		if svc.Proxy.Backend != "" {
-			return &ValidationError{Field: "proxy.static_root", Message: "static_root and backend are mutually exclusive"}
-		}
-		if svc.Proxy.Deploy != nil {
-			return &ValidationError{Field: "proxy.static_root", Message: "static_root cannot be combined with blue-green deploy"}
-		}
-		if !filepath.IsAbs(svc.Proxy.StaticRoot) {
-			return &ValidationError{Field: "proxy.static_root", Message: "must be an absolute path"}
-		}
-		// Guardrail against the catastrophic copy-paste (serving / or /etc as
-		// root). This is a footgun stop, not the isolation boundary — the
-		// runtime os.Root confinement in the static server is.
-		if isSensitiveRoot(svc.Proxy.StaticRoot) {
-			return &ValidationError{Field: "proxy.static_root", Message: "refusing to serve a system directory"}
-		}
+	if err := ValidateStaticRoot(svc.Proxy); err != nil {
+		return err
 	}
 
 	// Self (proxy to this hz instance) is mutually exclusive with the other
@@ -1321,6 +1306,33 @@ func (c *Config) ValidateService(svc *Service) error {
 		return err
 	}
 
+	return nil
+}
+
+// ValidateStaticRoot checks a static-folder backend: mutually exclusive with
+// proxying and blue-green, an absolute path, and not a system directory. The
+// one check for both add (ValidateService) and edit (handleAPIEditService),
+// which once skipped it and so could root an existing site at "/".
+func ValidateStaticRoot(p *ProxyConfig) error {
+	if p == nil || p.StaticRoot == "" {
+		return nil
+	}
+	if p.Backend != "" {
+		return &ValidationError{Field: "proxy.static_root", Message: "static_root and backend are mutually exclusive"}
+	}
+	if p.Deploy != nil {
+		return &ValidationError{Field: "proxy.static_root", Message: "static_root cannot be combined with blue-green deploy"}
+	}
+	if !filepath.IsAbs(p.StaticRoot) {
+		return &ValidationError{Field: "proxy.static_root", Message: "must be an absolute path"}
+	}
+	// Guardrail against the catastrophic copy-paste (serving / or /etc as
+	// root). This is a footgun stop, not the isolation boundary — the runtime
+	// os.Root confinement in the static server is. It matters twice: hz SERVES
+	// what is under the root, and a site upload WRITES there, as root.
+	if isSensitiveRoot(p.StaticRoot) {
+		return &ValidationError{Field: "proxy.static_root", Message: "refusing to serve a system directory"}
+	}
 	return nil
 }
 
@@ -1434,7 +1446,13 @@ func isSensitivePath(clean string) bool {
 	if clean == "/" {
 		return true
 	}
-	for _, s := range []string{"/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/run"} {
+	// hz's own state directory holds its database, ACME account key and
+	// issued TLS keys. Only the managed web roots beneath it are a site's.
+	if strings.HasPrefix(clean, StaticWebDir+"/") {
+		return false
+	}
+	for _, s := range []string{"/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/run",
+		"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/var/lib/homelab-horizon"} {
 		if clean == s || strings.HasPrefix(clean, s+"/") {
 			return true
 		}

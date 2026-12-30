@@ -2122,3 +2122,42 @@ several of these make the next moot.
     why a fork that cannot read `/var/lib/homelab-horizon/web` has never been
     reported. `sudo -u nobody stat /var/lib/homelab-horizon/web` answers #3b in
     the same session.
+
+## Static file serving: security review, 2026-12-30
+
+Scope: `internal/server/static*.go` (the server and its child), the site
+upload (`internal/sitedeploy`, `handlers_site.go`) and the static_root guard
+(`config.ValidateStaticRoot`). Measured on hz.office (.160) read-only.
+
+Held up:
+- Serving is confined by `os.Root` (no `..`, no symlink out), refuses any
+  dot-segment, never lists a directory, and pins Content-Type with `nosniff`.
+- The server binds loopback only (.160: `127.0.0.1:8091`) and never runs as
+  root: forked as `nobody` with a minimal environment, or not at all.
+- Upload extraction refuses absolute paths, `..`, links and devices, forces
+  modes to 0644/0755 (no setuid from an archive) and caps bytes and entries.
+- hz's config files on .160 are 0600 root; its state directory is not
+  traversable by other users.
+
+Fixed in this pass:
+- **Cross-origin requests could act as the signed-in admin.** SameSite=Strict
+  does not cover a sibling name (a static site, any service, dun's per-user
+  origins): it is the same site, so the cookie is sent, and a text/plain POST
+  needs no preflight. Now `crossOriginGuard` (net/http CrossOriginProtection).
+  Pinned by `cross_origin_test.go`, which minted a token cross-origin before.
+- **An edit skipped the static_root guard**, so one edit could root a site at
+  `/`. Now `ValidateStaticRoot` runs on edit too (`static_root_edit_test.go`).
+- **Directories were not counted** against the upload's entry cap: an archive
+  of empty directories could exhaust inodes inside the 256 MiB body cap.
+- The guard now also refuses hz's state directory (outside `web/`) and the
+  system program directories, since an upload writes under the root as root.
+- go1.27.1 → go1.27.5 floor: unbounded Range headers (GO-2026-6609) reach
+  `http.ServeContent`.
+
+Open, the operator's call:
+- ⚠ .160 runs the FORKED child (uid `nobody`, shared with other daemons, no
+  sandbox). The hardened `hz-static.service` (DynamicUser, ProtectSystem=strict,
+  no capabilities, IP-only, syscall filter) is declared but inert by design
+  (§7.1 decision 3; `staticUnitIsInert`). Flipping it is the largest remaining
+  hardening of this surface.
+- The UI has no Content-Security-Policy (`securityHeadersMiddleware`).
