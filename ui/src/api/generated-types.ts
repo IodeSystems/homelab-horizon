@@ -4226,6 +4226,7 @@ export interface DeploySlotStatus {
   slot: string;
   backend: string;
   state: string;
+  version?: string;
 }
 export interface DeployStatus {
   service: string;
