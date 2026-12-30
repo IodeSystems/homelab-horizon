@@ -149,7 +149,7 @@ console.log("· the admin token can be rotated, with a code, and nothing shows a
 console.log("· the admin token's network lock: each state says what it means");
 // ---------------------------------------------------------------------------
 {
-  const lockBlock = (html: string) => (html.split("data-admin-token-lock")[1] ?? "").split("data-rotate-admin-token")[0];
+  const lockBlock = (html: string) => (html.split("data-admin-token-lock")[1] ?? "").split("data-rotate-admin-token")[0] ?? "";
   const rotateBtn = (html: string) =>
     (html.split("data-rotate-admin-token")[1] ?? "").match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Rotate admin token/)?.[0] ?? "";
 
