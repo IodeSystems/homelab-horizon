@@ -6,7 +6,7 @@ answer. Every row is checked against the code, not recalled.
 
 | Credential | Held by | Rotate | Old one dies |
 |---|---|---|---|
-| **Shared admin token** (`<config>.token`) | the operator's password manager, `~/.hz_config`, MCP clients | Settings → System → *Rotate the admin token*, or `OTP=<code> hz admin-token rotate`: named admin + current code, at once. Console: `homelab-horizon admin-token rotate`, then restart | at once (web, CLI); at restart (console) |
+| **Shared admin token** (`<config>.token`) | the operator's password manager, `~/.hz_config`, MCP clients | Settings → System → *Rotate the admin token*, or `OTP=<code> hz admin-token rotate`: named admin + current code, at once. While locked to networks, the token itself from inside them, no code (`hz admin-token rotate` writes the new one back to `~/.hz_config`). Console: `homelab-horizon admin-token rotate`, then restart | at once (web, CLI); at restart (console) |
 | Personal API token (`hz_pat_`) | a person's scripts | the token itself: `hz token rotate` (`POST /api/v1/account/tokens/rotate`, bearer = the token); or Account → API tokens: create a new one, revoke the old | on rotate or revoke |
 | Proposer token (`hz_prop_`) | an agent | Proposals → *Who can propose*: revoke, mint again | on revoke |
 | Service token (hz-client) | a service's deploy | its holder: `hz-client token roll` (`POST /api/token/roll`). An admin, without the token: the service's Integration dialog → *Rotate token* (`POST /api/v1/services/token/rotate`), which a proposal may also ask for | at once: one token per service after a roll |
@@ -32,10 +32,36 @@ Named-user sessions and personal tokens are rows in the identity store, never
 derived from this token, so a rotation leaves them alone
 (`TestRotatedTokenRetiresTheOld`).
 
-**The shared token cannot rotate itself**, and a person needs a current code
-(the proposal approval gate, `approver` + `checkApprovalCode`): a leaked token
-must not be able to lock its owner out
+**Unlocked, the shared token cannot rotate itself**, and a person needs a
+current code (the proposal approval gate, `approver` + `checkApprovalCode`): a
+leaked token must not be able to lock its owner out
 (`TestAdminTokenRotationNeedsAPersonAndACode`).
+
+### The network lock (2026-12-30)
+
+`config.AdminTokenNets` (`internal/server/admin_token_nets.go`): CIDRs or bare
+addresses. Set, the token is refused from any other client address — both
+sign-ins, every session it signed (including ones signed before the lock),
+MCP, backup export and the install download
+(`TestTheAdminTokenLockGuardsEveryWayIn`). The address is `getClientIP`'s:
+`X-Forwarded-For` only from a trusted proxy, and HAProxy replaces any the
+client sent. Nothing is exempt, loopback included: list `127.0.0.1` if tools on
+the box use the token.
+
+- **Inside the lock the token rotates itself**, with no code
+  (`TestTheAdminTokenRotatesItselfOnlyFromInsideItsLock`). The lock is what
+  makes that safe: a copy used from anywhere else never gets that far.
+- **Setting or clearing the lock needs a named admin and a code**
+  (`POST /api/v1/admin-token/networks`, `OTP=<code> hz admin-token
+  lock|unlock`, Settings). The token cannot set its own lock, or it could
+  widen it (`TestSettingTheAdminTokenLockNeedsAPersonAndACode`).
+- **An unreadable lock refuses the token everywhere**, never reads as "no
+  lock" (`TestAnUnreadableAdminTokenLockRefuses`, CLAUDE.md #2).
+- **Recovery** is the console's `-enable-admin-token`, which now also clears
+  the lock: a wrong lock shuts the token out the way disabling it does.
+- **Structural**: every acceptance goes through `adminTokenAccepts` or, for
+  the cookie, `adminTokenAllowedFrom`; the only bare `adminTokenMatches` call
+  left is `agentCaller`'s, which refuses (`TestEveryAdminTokenUseHonoursTheLock`).
 
 The token file is written atomically (temp file and rename) before the
 running server starts answering to the new token, so a failed write leaves

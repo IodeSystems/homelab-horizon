@@ -9,8 +9,9 @@
 export const AdminTokenRotatePath = "/api/v1/admin-token/rotate";
 /**
  * AdminTokenRotateRequest: the signed-in admin's current authenticator code.
- * Rotation is refused to the shared token itself: whoever holds a leaked token
- * must not be able to lock its owner out by rotating it.
+ * The shared token itself sends none, and may rotate itself only from inside
+ * its network lock (AdminTokenNetsPath); with no lock it is refused, so that
+ * whoever holds a leaked copy cannot lock its owner out by rotating it.
  */
 export interface AdminTokenRotateRequest {
   code: string;
@@ -35,6 +36,29 @@ export const ServiceTokenRotatePath = "/api/v1/services/token/rotate";
  */
 export interface ServiceTokenRotateRequest {
   name: string;
+}
+/**
+ * AdminTokenNetsPath reads (GET) or sets (POST) the shared admin token's
+ * network lock.
+ */
+export const AdminTokenNetsPath = "/api/v1/admin-token/networks";
+/**
+ * AdminTokenNetsRequest sets the lock: CIDRs or bare addresses, and the
+ * signed-in admin's current code. An empty Nets clears the lock.
+ */
+export interface AdminTokenNetsRequest {
+  nets: string[];
+  code: string;
+}
+/**
+ * AdminTokenNetsResp is the lock in force. Error is set when the stored lock
+ * does not parse, which refuses the token everywhere. SelfRotate: the token may
+ * rotate itself, from inside the lock.
+ */
+export interface AdminTokenNetsResp {
+  nets: string[];
+  error?: string;
+  selfRotate: boolean;
 }
 
 //////////

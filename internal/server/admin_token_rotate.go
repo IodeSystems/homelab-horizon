@@ -107,36 +107,54 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 
 // POST /api/v1/admin-token/rotate {code}
 //
-// A named admin with a current authenticator code, the same gate as
-// approving a proposal. Refused to the shared token itself, to a VPN admin
-// peer, and to a personal token without a code: the case rotation exists for
-// is a token someone else may hold.
+// Two ways in:
+//   - a named admin with a current authenticator code, the same gate as
+//     approving a proposal; or
+//   - the shared token itself (its session), ONLY while it has a network lock
+//     and only from inside it. No code: the token has none of its own. The
+//     lock is what makes this safe — a copy used from anywhere else is refused
+//     before it gets here, so it cannot replace the token and lock you out.
+//
+// Refused to the shared token with no lock, to a VPN admin peer, and to a
+// personal token without a code.
 func (s *Server) handleAPIAdminTokenRotate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
-	u, err := s.approver(r)
-	if err != nil {
-		writeJSONError(w, http.StatusForbidden, "Rotating the admin token needs a signed-in admin account and its current code; "+err.Error())
-		return
-	}
-	var req apitypes.AdminTokenRotateRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "Invalid JSON")
-		return
-	}
-	if err := s.checkApprovalCode(r.Context(), u, req.Code, time.Now()); err != nil {
-		writeJSONError(w, http.StatusForbidden, err.Error())
-		return
+	var by string
+	if s.currentUser(r) == nil && s.sharedTokenSession(r) {
+		_, locked, lockErr := s.adminTokenLock()
+		if !locked || lockErr != nil {
+			writeJSONError(w, http.StatusForbidden, "The shared admin token can rotate itself only while it is locked to networks "+
+				"(Settings, or OTP=<code> hz admin-token lock <cidr>...). Without a lock, rotate it from your own account with your code.")
+			return
+		}
+		by = "the shared admin token, from " + s.getClientIP(r)
+	} else {
+		u, err := s.approver(r)
+		if err != nil {
+			writeJSONError(w, http.StatusForbidden, "Rotating the admin token needs a signed-in admin account and its current code; "+err.Error())
+			return
+		}
+		var req apitypes.AdminTokenRotateRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "Invalid JSON")
+			return
+		}
+		if err := s.checkApprovalCode(r.Context(), u, req.Code, time.Now()); err != nil {
+			writeJSONError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		by = u.Username
 	}
 	tok, err := s.rotateAdminToken()
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error()+"; the old token is still in force")
 		return
 	}
-	slog.Warn("admin token rotated", "by", u.Username)
-	s.notifyNtfy("hz admin token rotated", "rotated by "+u.Username+"; the old token no longer works", "key", "high")
+	slog.Warn("admin token rotated", "by", by)
+	s.notifyNtfy("hz admin token rotated", "rotated by "+by+"; the old token no longer works", "key", "high")
 	disabled := s.cfg().AdminTokenDisabled
 	writeJSON(w, apitypes.AdminTokenRotateResp{
 		Token:     tok,

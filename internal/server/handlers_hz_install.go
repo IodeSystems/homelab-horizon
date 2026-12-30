@@ -63,7 +63,7 @@ func (s *Server) requireInstallGrant(w http.ResponseWriter, r *http.Request) boo
 	// working — that command already carries it. isAdmin does not check it
 	// (backupAuthMiddleware adds it separately), so compare here, and honour
 	// the switch that turns the shared token off.
-	if !s.cfg().AdminTokenDisabled && s.adminTokenMatches(tok) {
+	if !s.cfg().AdminTokenDisabled && s.adminTokenAccepts(r, tok) {
 		return true
 	}
 

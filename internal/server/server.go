@@ -881,7 +881,7 @@ func (s *Server) mcpAuthMiddleware(next http.Handler) http.Handler {
 		auth := r.Header.Get("Authorization")
 		const prefix = "Bearer "
 		tok := strings.TrimPrefix(auth, prefix)
-		if !strings.HasPrefix(auth, prefix) || !s.adminTokenMatches(tok) {
+		if !strings.HasPrefix(auth, prefix) || !s.adminTokenAccepts(r, tok) {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -905,7 +905,7 @@ func (s *Server) isAdmin(r *http.Request) bool {
 		cookie, err := r.Cookie("session")
 		if err == nil {
 			value, valid := s.verifyCookie(cookie.Value)
-			if valid && value == "admin" {
+			if valid && value == "admin" && s.adminTokenAllowedFrom(r) {
 				return true
 			}
 		}
@@ -1401,6 +1401,7 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/mfa/revoke-session", s.handleAPIMFARevokeSession)
 	mux.HandleFunc("/api/v1/admin-token/disable", s.handleAPIAdminTokenDisable)
 	mux.HandleFunc(apitypes.AdminTokenRotatePath, s.handleAPIAdminTokenRotate)
+	mux.HandleFunc(apitypes.AdminTokenNetsPath, s.handleAPIAdminTokenNets)
 	mux.HandleFunc(apitypes.ServiceTokenRotatePath, s.handleAPIServiceTokenRotate)
 	mux.HandleFunc("/api/v1/account/peers", s.handleAPIAccountPeers)
 	mux.HandleFunc("/api/v1/account/peers/claim", s.handleAPIAccountPeerOwnership)

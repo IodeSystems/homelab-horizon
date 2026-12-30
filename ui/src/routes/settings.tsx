@@ -37,6 +37,8 @@ import {
   useMFAExceptionRevoke,
   useDisableAdminToken,
   useRotateAdminToken,
+  useAdminTokenNets,
+  useSetAdminTokenNets,
   useProjects,
   useSettings,
   useUpdateMFASettings,
@@ -615,19 +617,113 @@ function AdminAccessSection({ vpnAdmins }: { vpnAdmins?: string[] }) {
       >
         {disable.isPending ? "Disabling..." : "Disable admin token"}
       </Button>
+      <AdminTokenLock />
       <RotateAdminToken />
     </Paper>
   );
 }
 
 /**
+ * Lock the shared admin token to networks. From anywhere else it is refused
+ * (sign-in, sessions it signed, MCP, backups); inside them it may rotate
+ * itself. Changing the lock needs your own account and its current code.
+ */
+function AdminTokenLock() {
+  const lock = useAdminTokenNets();
+  const save = useSetAdminTokenNets();
+  const [nets, setNets] = useState("");
+  const [code, setCode] = useState("");
+  const current = lock.data?.nets ?? [];
+  const submit = (list: string[]) =>
+    save.mutate({ nets: list, code: code.trim() }, { onSettled: () => setCode("") });
+  return (
+    <Box data-admin-token-lock sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: "divider" }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+        Lock the admin token to networks
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: "72ch" }}>
+        From any other address the token is refused: sign-in, browsers already signed in
+        with it, MCP and backup downloads. Inside these networks it may also rotate itself
+        (<code>hz admin-token rotate</code>, no code). Include <code>127.0.0.1</code> if
+        tools on this machine use it.
+      </Typography>
+      {lock.data?.error ? (
+        <Alert severity="error" sx={{ mb: 2 }} data-lock-state="unreadable">
+          The stored lock is unreadable, so the token is refused everywhere: {lock.data.error}
+        </Alert>
+      ) : current.length > 0 ? (
+        <Alert severity="info" sx={{ mb: 2 }} data-lock-state="locked">
+          Locked to <strong>{current.join(", ")}</strong>.
+        </Alert>
+      ) : (
+        lock.data && (
+          <Alert severity="warning" sx={{ mb: 2 }} data-lock-state="none">
+            No lock: the token works from anywhere that reaches hz, and cannot rotate itself.
+          </Alert>
+        )
+      )}
+      <Box
+        component="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(nets.split(/[\s,]+/).filter(Boolean));
+        }}
+        sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "flex-start" }}
+      >
+        <TextField
+          size="small"
+          label="Networks"
+          placeholder="192.168.1.0/24, 10.0.0.5"
+          value={nets}
+          onChange={(e) => setNets(e.target.value)}
+          sx={{ flex: "1 1 16rem", minWidth: 0 }}
+        />
+        <TextField
+          size="small"
+          label="Your code"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          slotProps={{ htmlInput: { inputMode: "numeric", autoComplete: "one-time-code", "aria-label": "Your code for the lock" } }}
+          sx={{ width: { xs: "100%", sm: "10rem" } }}
+        />
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={code.trim().length !== 6 || nets.trim() === "" || save.isPending}
+          sx={{ width: { xs: "100%", sm: "auto" } }}
+        >
+          {current.length > 0 ? "Replace lock" : "Lock"}
+        </Button>
+        {current.length > 0 && (
+          <Button
+            variant="outlined"
+            color="warning"
+            disabled={code.trim().length !== 6 || save.isPending}
+            onClick={() => submit([])}
+            sx={{ width: { xs: "100%", sm: "auto" } }}
+          >
+            Remove lock
+          </Button>
+        )}
+        {save.isError && (
+          <Alert severity="error" sx={{ width: "100%" }}>
+            {save.error instanceof Error ? save.error.message : "Could not change the lock"}
+          </Alert>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+/**
  * Replace the shared admin token. Needs your own account and its current
- * code: the shared token cannot rotate itself, or whoever holds a leaked one
- * could lock you out. The new token is shown here once and kept nowhere in
- * the page.
+ * code, or the shared token itself from inside its network lock: without a
+ * lock it cannot rotate itself, or whoever holds a leaked one could lock you
+ * out. The new token is shown here once and kept nowhere in the page.
  */
 function RotateAdminToken() {
   const rotate = useRotateAdminToken();
+  const selfRotate = useAdminTokenNets().data?.selfRotate ?? false;
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
   const fresh = rotate.data;
@@ -641,6 +737,9 @@ function RotateAdminToken() {
         browser signed in with it is signed out, and anything that holds it (your
         password manager, <code>~/.hz_config</code>, MCP clients) needs the new one.
         Your account and personal tokens are not affected.
+        {selfRotate && (
+          <> Signed in with the shared token from inside its lock? Leave the code empty.</>
+        )}
       </Typography>
       {fresh ? (
         <Alert severity="success" data-rotated sx={{ "& .MuiAlert-message": { minWidth: 0, flex: 1 } }}>
@@ -700,7 +799,7 @@ function RotateAdminToken() {
             type="submit"
             variant="contained"
             color="warning"
-            disabled={code.trim().length !== 6 || rotate.isPending}
+            disabled={(code.trim().length !== 6 && !(selfRotate && code === "")) || rotate.isPending}
             sx={{ width: { xs: "100%", sm: "auto" } }}
           >
             {rotate.isPending ? "Rotating…" : "Rotate admin token"}

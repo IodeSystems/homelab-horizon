@@ -29,6 +29,7 @@ import type {
   DNSRecordSetRequest,
   DNSRecordSetResponse,
   AdminTokenRotateResp,
+  AdminTokenNetsResp,
 } from "./generated-types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
@@ -1509,9 +1510,10 @@ export function useUpdateMFASettings() {
   });
 }
 
-// Rotating the shared admin token. Needs the signed-in person's current code:
-// the endpoint refuses the shared token itself, so a leaked token cannot lock
-// its owner out. The new token comes back once and is never stored here.
+// Rotating the shared admin token. Needs the signed-in person's current code,
+// or the shared token itself from inside its network lock (no code); with no
+// lock the token cannot rotate itself, so a leaked copy cannot lock its owner
+// out. The new token comes back once and is never stored here.
 export function useRotateAdminToken() {
   return useMutation({
     mutationFn: (code: string) =>
@@ -1519,6 +1521,27 @@ export function useRotateAdminToken() {
         method: "POST",
         body: JSON.stringify({ code }),
       }),
+  });
+}
+
+// The shared admin token's network lock. Setting it needs your own account
+// and current code; an empty list clears it.
+export function useAdminTokenNets() {
+  return useQuery({
+    queryKey: ["admin-token-nets"],
+    queryFn: () => apiFetch<AdminTokenNetsResp>("/admin-token/networks"),
+  });
+}
+
+export function useSetAdminTokenNets() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { nets: string[]; code: string }) =>
+      apiFetch<AdminTokenNetsResp>("/admin-token/networks", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: (data) => qc.setQueryData(["admin-token-nets"], data),
   });
 }
 

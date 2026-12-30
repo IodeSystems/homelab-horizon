@@ -545,6 +545,16 @@ type Config struct {
 	// can.
 	AdminTokenDisabled bool `json:"admin_token_disabled,omitempty"`
 
+	// AdminTokenNets locks the shared admin token to these networks (CIDRs or
+	// bare addresses). Absent or empty: no lock, the token works from anywhere
+	// it reaches hz. Set: the token, and every session it signed, is refused
+	// from any other address, and it may rotate ITSELF from inside the lock
+	// (no named account, no code). An entry that does not parse refuses the
+	// token everywhere rather than reading as "no lock" (CLAUDE.md #2).
+	// Set from a named account with its code (POST /api/v1/admin-token/networks)
+	// or at the console (homelab-horizon admin-token networks).
+	AdminTokenNets []string `json:"admin_token_nets,omitempty"`
+
 	// NodeExporterEnabled folds prometheus-node-exporter into the scrape
 	// config hz serves, and lets autoheal install it. hz deliberately does not
 	// reimplement host metrics — node-exporter does that better — so this is

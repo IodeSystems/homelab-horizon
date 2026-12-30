@@ -110,7 +110,13 @@ func (s *Server) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.adminTokenMatches(token) {
+	if s.adminTokenOutsideLock(r, token) {
+		// Said plainly to whoever presented the right token: they hold it
+		// already, and a bare "invalid" sends its owner hunting for a typo.
+		writeJSONError(w, http.StatusForbidden, "The admin token is locked to networks, and "+s.getClientIP(r)+" is not in them.")
+		return
+	}
+	if s.adminTokenAccepts(r, token) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "session",
 			Value:    s.signCookie("admin"),

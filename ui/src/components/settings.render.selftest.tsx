@@ -46,7 +46,7 @@ const SETTINGS: SettingsResponse = {
   },
 } as unknown as SettingsResponse;
 
-function seeded(ntfy: Record<string, unknown>): QueryClient {
+function seeded(ntfy: Record<string, unknown>, lock?: Record<string, unknown>): QueryClient {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(["auth", "status"], {
     authenticated: true,
@@ -56,14 +56,19 @@ function seeded(ntfy: Record<string, unknown>): QueryClient {
   });
   qc.setQueryData(["settings"], SETTINGS);
   qc.setQueryData(["ntfy-settings"], ntfy);
+  if (lock) qc.setQueryData(["admin-token-nets"], lock);
   return qc;
 }
 
-async function at(path: string, ntfy: Record<string, unknown>): Promise<{ html: string; text: string }> {
+async function at(
+  path: string,
+  ntfy: Record<string, unknown>,
+  lock?: Record<string, unknown>,
+): Promise<{ html: string; text: string }> {
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
   await router.load();
   const html = renderToStaticMarkup(
-    <QueryClientProvider client={seeded(ntfy)}>
+    <QueryClientProvider client={seeded(ntfy, lock)}>
       <ThemeProvider theme={baseTheme}>
         <RouterProvider router={router as never} />
       </ThemeProvider>
@@ -138,6 +143,31 @@ console.log("· the admin token can be rotated, with a code, and nothing shows a
   const btn = block.match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Rotate admin token/)?.[0] ?? "";
   check(btn !== "" && /\sdisabled=""/.test(btn), "Rotate waits for a 6-digit code");
   check(!block.includes("data-rotated"), "no token is shown until a rotation happens");
+}
+
+// ---------------------------------------------------------------------------
+console.log("· the admin token's network lock: each state says what it means");
+// ---------------------------------------------------------------------------
+{
+  const lockBlock = (html: string) => (html.split("data-admin-token-lock")[1] ?? "").split("data-rotate-admin-token")[0];
+  const rotateBtn = (html: string) =>
+    (html.split("data-rotate-admin-token")[1] ?? "").match(/<button[^>]*type="submit"[^>]*>(?:(?!<\/button>).)*Rotate admin token/)?.[0] ?? "";
+
+  const none = await at("/settings", { url: "", hasNtfyToken: false }, { nets: [], selfRotate: false });
+  check(lockBlock(none.html) !== "", "the System tab has a lock block");
+  check(lockBlock(none.html).includes('data-lock-state="none"'), "no lock: says so");
+  check(/\sdisabled=""/.test(rotateBtn(none.html)), "no lock: Rotate still waits for a code");
+
+  const locked = await at("/settings", { url: "", hasNtfyToken: false }, { nets: ["192.168.1.0/24", "127.0.0.1/32"], selfRotate: true });
+  const lb = lockBlock(locked.html);
+  check(lb.includes('data-lock-state="locked"') && lb.includes("192.168.1.0/24, 127.0.0.1/32"), "locked: names the networks");
+  check(lb.includes("Remove lock"), "locked: offers to remove it");
+  check(!/\sdisabled=""/.test(rotateBtn(locked.html)), "inside a lock: Rotate needs no code");
+  check(locked.text.includes("Leave the code empty"), "inside a lock: says the code may be left empty");
+
+  const bad = await at("/settings", { url: "", hasNtfyToken: false }, { nets: ["nonsense"], error: "bad prefix", selfRotate: false });
+  check(lockBlock(bad.html).includes('data-lock-state="unreadable"') && bad.text.includes("refused everywhere"), "an unreadable lock: says the token is refused");
+  check(/\sdisabled=""/.test(rotateBtn(bad.html)), "an unreadable lock: no self-rotation");
 }
 
 // ---------------------------------------------------------------------------

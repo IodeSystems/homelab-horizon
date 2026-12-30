@@ -536,7 +536,7 @@ func (s *Server) backupAuthMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		// is empty, and is compared in constant time.
 		// Header only: a ?token= would put it in access logs.
 		tok, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if isBearer && !s.cfg().AdminTokenDisabled && s.adminTokenMatches(tok) {
+		if isBearer && !s.cfg().AdminTokenDisabled && s.adminTokenAccepts(r, tok) {
 			next(w, r)
 			return
 		}

@@ -66,7 +66,7 @@ func newRoot() *cobra.Command {
 	root.Flags().BoolVar(&opts.noMCP, "no-mcp", false,
 		"disable the MCP tool server (enabled over stdio by default)")
 	root.Flags().BoolVar(&opts.enableAdminToken, "enable-admin-token", false,
-		"re-enable the shared admin token, then serve (console recovery)")
+		"re-enable the shared admin token and clear its network lock, then serve (console recovery)")
 	root.Flags().StringVar(&opts.listenAddr, "listen", "",
 		"override the listen address for this run only, e.g. 127.0.0.1:8080 "+
 			"(PCI DSS 2.2.7: reachable only via the HTTPS vhost). Not persisted — "+

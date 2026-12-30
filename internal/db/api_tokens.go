@@ -137,12 +137,19 @@ func (t *APIToken) AllowsFrom(ip string) bool {
 	if len(t.AllowedNets) == 0 {
 		return true
 	}
+	return AddrInNets(t.AllowedNets, ip)
+}
+
+// AddrInNets reports whether ip falls in one of nets. An address that does not
+// parse, including none at all, is in no network; so is anything when nets is
+// empty — whether empty means "no lock" is the caller's decision, not this one.
+func AddrInNets(nets []netip.Prefix, ip string) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
 		return false
 	}
 	a = a.Unmap() // ::ffff:10.0.0.1 is 10.0.0.1
-	for _, n := range t.AllowedNets {
+	for _, n := range nets {
 		if n.Contains(a) {
 			return true
 		}

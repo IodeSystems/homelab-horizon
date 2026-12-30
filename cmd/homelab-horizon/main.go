@@ -81,13 +81,18 @@ func runServer(configPath string, dryRun bool, mcpEnabled bool, enableAdminToken
 	// VPN admin peers are unreachable. Deliberately requires a restart and
 	// therefore local or out-of-band access: someone locked out over the
 	// network cannot use it, and someone at the console always can.
-	if enableAdminToken && cfg.AdminTokenDisabled {
+	// The same flag clears the token's network lock: a lock that names the
+	// wrong networks shuts the token out exactly as disabling it does, and the
+	// way back is the same, from the console.
+	if enableAdminToken && (cfg.AdminTokenDisabled || len(cfg.AdminTokenNets) > 0) {
+		wasLocked := cfg.AdminTokenNets
 		cfg.AdminTokenDisabled = false
+		cfg.AdminTokenNets = nil
 		if err := config.Save(cfgPath, cfg); err != nil {
 			slog.Error("could not re-enable the admin token", "err", err)
 			os.Exit(1)
 		}
-		slog.Warn("admin token re-enabled by -enable-admin-token", "config", cfgPath)
+		slog.Warn("admin token re-enabled by -enable-admin-token", "config", cfgPath, "network_lock_cleared", wasLocked)
 	}
 
 	// A start-option bind override, deliberately NOT persisted.

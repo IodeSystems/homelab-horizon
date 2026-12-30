@@ -80,7 +80,8 @@ COMMANDS
                                      Propose a change for a person to approve with their
                                      code (HZ_TOKEN=hz_prop_…), or decide one (OTP=<code>).
                                      'hz proposal' for detail
-  admin-token rotate                 Replace the shared admin token (OTP=<code>)
+  admin-token rotate                 Replace the shared admin token (OTP=<code>, or itself inside its lock)
+  admin-token lock|unlock|show       Lock the shared admin token to networks (OTP=<code>)
   token rotate                       Replace the personal token in use with a new one
                                      (same lock, code and expiry); updates ~/.hz_config
   domain list [--json]               List every known domain: service, zone, HTTPS coverage, cert
