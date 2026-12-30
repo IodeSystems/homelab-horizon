@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -160,6 +161,12 @@ func TestAChildMayNotManageItsUpstreamTunnel(t *testing.T) {
 // that client edit leave hz-upstream.conf byte-for-byte as wg-quick has it.
 // A child whose wg settings name hz-upstream never starts, so nothing can.
 func TestAChildWithAHumanVPNRendersWG0AndNeverTouchesItsUpstream(t *testing.T) {
+	// The console's client add mints the peer key by shelling to `wg genkey`;
+	// without the binary on PATH the add 500s for a reason that says nothing
+	// about what this test asserts.
+	if _, err := exec.LookPath("wg"); err != nil {
+		t.Skip("wg not installed; peer add cannot generate a key")
+	}
 	dir := t.TempDir()
 	const upstreamConf = "[Interface]\nPrivateKey = cGFzc3dvcmQ=\nAddress = 10.100.0.7/32\n\n[Peer]\nPublicKey = " + bootServerPK +
 		"\nEndpoint = vpn.example.com:51820\nAllowedIPs = 10.100.0.1/32\nPersistentKeepalive = 25\n"

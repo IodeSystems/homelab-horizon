@@ -475,5 +475,7 @@ func allCalls(c *Client) []namedCall {
 		{"SiteRollback", func(ctx context.Context) error { _, err := c.SiteRollback(ctx); return err }},
 		{"SiteReleases", func(ctx context.Context) error { _, err := c.SiteReleases(ctx); return err }},
 		{"RollingPhase", func(ctx context.Context) error { _, err := c.RollingPhase(ctx); return err }},
+		{"RecordVersion", func(ctx context.Context) error { return c.RecordVersion(ctx, SlotNext, "v1.0.0") }},
+		{"GetVersions", func(ctx context.Context) error { _, _, err := c.GetVersions(ctx); return err }},
 	}
 }
