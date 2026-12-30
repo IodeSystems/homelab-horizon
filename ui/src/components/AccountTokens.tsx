@@ -275,7 +275,7 @@ function CreateDialog({
           onChange={(e) => setNets(e.target.value)}
           helperText="Optional. CIDR networks, or an address for one host, comma-separated. Empty: usable from anywhere. A copy used from anywhere else is refused, and the refusal is logged."
           sx={{ mt: 3 }}
-          inputProps={{ "data-token-nets": "" }}
+          slotProps={{ htmlInput: { "data-token-nets": "" } }}
         />
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
           The lock, code and expiry are fixed once created. A token can replace
