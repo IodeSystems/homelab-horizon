@@ -89,9 +89,9 @@ func (r *ntfyRecorder) sent() []string {
 // anywhere — the ids are random and new ones appear without hz changing.
 func dunCfg(certDir, ntfyURL string) *config.Config {
 	return &config.Config{
-		SSLEnabled:    true,
-		SSLCertDir:    certDir,
-		NtfyURL:       ntfyURL,
+		SSLEnabled:      true,
+		SSLCertDir:      certDir,
+		NtfyURL:         ntfyURL,
 		CertWarningDays: 7,
 		Zones: []config.Zone{
 			{Name: "app.dun.iodesystems.com", SSL: &config.ZoneSSL{Enabled: true}, SubZones: []string{"*"}},
