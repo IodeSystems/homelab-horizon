@@ -569,6 +569,10 @@ func NewWithConfig(cfg *config.Config, configPath string, dryRun bool, version s
 			HAProxyPorts: cfg.HAProxyJailPorts(),
 			ServerWGIP:   strings.TrimSpace(strings.Split(wg.GetAddress(), "/")[0]),
 			ListenPort:   listenPort,
+			// Without it a jailed peer could not reach the portal on the
+			// gateway's LAN address (where split DNS points the kiosk name)
+			// until the first rebuild after startup.
+			GatewayLANIP: cfg.LocalInterface,
 			Limits:       iptables.LimitsFromConfig(cfg),
 		}); err != nil {
 			slog.Warn("could not set up WG-FORWARD/WG-INPUT chains", "err", err)

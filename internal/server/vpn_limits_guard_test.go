@@ -19,6 +19,9 @@ import (
 //     set Limits: that path would install or expect rules without the limits,
 //     and a limited client would reach what its profile allows until the
 //     next rebuild from a path that does;
+//   - the same literal without GatewayLANIP (found 2026-12-31 missing from
+//     the startup path: a jailed peer could not reach the portal on the
+//     gateway's LAN address until the first rebuild);
 //   - a SetMFAJail call whose argument is not mfaJailFor(...): that path would
 //     render haproxy.cfg without the L7 limits.
 //
@@ -56,14 +59,22 @@ func TestEveryRulePathCarriesTheLimits(t *testing.T) {
 					return true
 				}
 				literals++
+				set := map[string]bool{}
 				for _, el := range x.Elts {
 					if kv, ok := el.(*ast.KeyValueExpr); ok {
-						if id, ok := kv.Key.(*ast.Ident); ok && id.Name == "Limits" {
-							return true
+						if id, ok := kv.Key.(*ast.Ident); ok {
+							set[id.Name] = true
 						}
 					}
 				}
-				t.Errorf("%s: %s literal without Limits — this path renders rules with no destination limits", fset.Position(x.Pos()), name)
+				if !set["Limits"] {
+					t.Errorf("%s: %s literal without Limits — this path renders rules with no destination limits", fset.Position(x.Pos()), name)
+				}
+				// GatewayLANIP: a path without it strands a jailed peer whose
+				// kiosk name resolves to the gateway's LAN address.
+				if !set["GatewayLANIP"] {
+					t.Errorf("%s: %s literal without GatewayLANIP — a jailed peer cannot reach the portal on the LAN address from this path", fset.Position(x.Pos()), name)
+				}
 			case *ast.CallExpr:
 				sel, ok := x.Fun.(*ast.SelectorExpr)
 				if !ok || sel.Sel.Name != "SetMFAJail" || len(x.Args) != 1 {
