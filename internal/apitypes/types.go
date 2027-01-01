@@ -1057,6 +1057,12 @@ type PeerResp struct {
 	// whether or not it is honoured (scope "all" does not), so the grant
 	// can be seen and cleared. MFAExempt says whether it counts right now.
 	Forever bool `json:"forever,omitempty"`
+	// Destinations is the client's destination limit in canonical form, nil
+	// when it has none (it reaches what its profile allows). An empty,
+	// non-nil list: DNS and the MFA portal only.
+	Destinations       []string `json:"destinations,omitempty"`
+	Limited            bool     `json:"limited,omitempty"`
+	DestinationsReason string   `json:"destinationsReason,omitempty"`
 }
 
 // PeerAddReq creates a VPN client. Project is optional; empty is global, and
@@ -1159,6 +1165,22 @@ type PasskeyInfo struct {
 type MFAVerifyResponse struct {
 	OK     bool   `json:"ok"`
 	Expiry string `json:"expiry,omitempty"`
+}
+
+// PeerDestinationsPath sets or clears a VPN client's destination limit (admin only).
+const PeerDestinationsPath = "/api/v1/vpn/peers/destinations"
+
+// PeerDestinationsReq sets a VPN client's destination limit: it reaches only
+// Allow (narrower than its profile, never wider), plus DNS and the MFA portal.
+// Entries: an address or network ("192.168.1.20", "192.168.1.0/24"), one port
+// ("tcp:192.168.1.20:22", "udp:..."), "hz" (hz's own port), or
+// "service:<name>" (an HAProxy service). Clear removes the limit; Allow and
+// Reason are then ignored. Reason is required to set one.
+type PeerDestinationsReq struct {
+	Name   string   `json:"name"`
+	Allow  []string `json:"allow"`
+	Reason string   `json:"reason,omitempty"`
+	Clear  bool     `json:"clear,omitempty"`
 }
 
 // MFAForeverPath sets or clears a device's forever grant (admin only).

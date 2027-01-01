@@ -1373,6 +1373,29 @@ A config written before this (a session with expiry `0` in `vpn_mfa_sessions`)
 is carried over at load: each such device becomes a forever device with the
 reason "carried over", so no device that had forever loses it.
 
+### Destination limits
+
+A VPN client can be held to a short list of destinations, narrower than its
+profile: **Edit Peer → Reaches → only a short list**
+(`POST /api/v1/vpn/peers/destinations` `{"name", "allow": [...], "reason"}`, or
+`{"name", "clear": true}`). A client without a limit reaches what its profile
+allows, as before. Entries, one per line:
+
+| Entry | Reaches |
+|---|---|
+| `192.168.1.20`, `192.168.1.0/24` | that address or network, any port |
+| `tcp:192.168.1.20:22`, `udp:…:53` | one port there |
+| `service:grafana` | that HAProxy service's vhosts |
+| `hz` | hz's own port on the gateway |
+
+DNS to the gateway and the MFA portal are always reachable. A limit never widens
+the profile: a vpn-only client limited to a LAN address reaches nothing on the
+LAN. It is enforced on every path through the gateway: `WG-FORWARD` (routed
+traffic, port forwards included), `WG-INPUT` (the gateway's own ports — sshd and
+the rest stay closed unless an entry names the gateway's address), and HAProxy
+(only the listed services' vhosts). The MFA jail still comes first, and an
+upstream client takes no limit.
+
 ### Enforcement scope
 
 `vpn_mfa_scope` decides whether admins are exempt:

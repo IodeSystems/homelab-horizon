@@ -710,6 +710,9 @@ type ForwardChainOpts struct {
 
 	// GatewayLANIP: see iptables.Inputs.GatewayLANIP.
 	GatewayLANIP string
+
+	// Limits: see iptables.Inputs.Limits.
+	Limits iptables.LimitSet
 }
 
 // expectedRulesInputs translates this package's options into the generator's.
@@ -742,6 +745,7 @@ func (opts ForwardChainOpts) expectedRulesInputs() iptables.Inputs {
 		HAProxyPorts: opts.HAProxyPorts,
 		Profiles:     opts.Profiles,
 		GatewayLANIP: opts.GatewayLANIP,
+		Limits:       opts.Limits,
 	}
 }
 

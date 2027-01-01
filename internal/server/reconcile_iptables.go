@@ -176,6 +176,7 @@ func (s *Server) reconcileIPTables() {
 		HAProxyPorts: cfg.HAProxyJailPorts(),
 		Profiles:     cfg.VPNProfiles,
 		GatewayLANIP: cfg.LocalInterface,
+		Limits:       iptables.LimitsFromConfig(cfg),
 
 		Forwards:      iptables.ForwardsFromConfig(cfg),
 		ReservedPorts: cfg.ForwardReservedPorts(),

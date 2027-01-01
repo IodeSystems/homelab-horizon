@@ -12,7 +12,7 @@ import (
 // the machine, so that half can run unprivileged (and off-box) once hz-agent
 // owns the privileged half. reconcile.go is deliberately absent — it is the
 // privileged half.
-var pureFiles = []string{"rules.go", "forwards.go", "classify.go"}
+var pureFiles = []string{"rules.go", "forwards.go", "classify.go", "limits.go"}
 
 // TestRenderStaysPure is the guard on the seam itself.
 //

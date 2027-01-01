@@ -654,6 +654,11 @@ func (s *Server) handleAPIVPNPeers(w http.ResponseWriter, r *http.Request) {
 			pr.Tag = peerTagInfra
 		}
 		pr.Forever = s.cfg().IsForeverDevice(p.Name)
+		if dl, ok := s.cfg().VPNDestinations[p.Name]; ok {
+			pr.Limited = true
+			pr.Destinations = append([]string{}, dl.Allow...)
+			pr.DestinationsReason = dl.Reason
+		}
 		if s.cfg().VPNMFAEnabled {
 			pr.MFAExempt = s.cfg().MFAExemption(p.Name)
 		}

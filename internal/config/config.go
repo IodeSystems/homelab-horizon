@@ -468,6 +468,10 @@ type Config struct {
 	// set a timeout, as the old session was (StaleMFASessions).
 	VPNForeverDevices map[string]ForeverDevice `json:"vpn_forever_devices,omitempty"` // peer name -> grant
 
+	// VPNDestinations limits what a VPN client reaches to a short list,
+	// narrower than its profile (destinations.go). Absent: no limit.
+	VPNDestinations map[string]DestinationLimit `json:"vpn_destinations,omitempty"` // peer name -> limit
+
 	// VPNMFAInactivityMinutes re-jails a peer that has gone quiet, without
 	// waiting for its session to expire. Zero disables it, which is the
 	// default: a session that lasts as long as it was granted for is the
@@ -1961,6 +1965,11 @@ func Save(path string, cfg *Config) error {
 	if err := cfg.ValidateBuildAgents(); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	// VPN destination limits, same chokepoint: an entry that does not parse
+	// would be enforced as "nothing" (DestinationLimitFor fails closed).
+	if err := cfg.ValidateDestinations(); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	// Hz instances, same chokepoint (migrated at the top of Save).
 	if err := cfg.ValidateHZInstances(); err != nil {
 		return fmt.Errorf("config: %w", err)
@@ -2137,12 +2146,13 @@ func (c *Config) SetPeerProfile(name, profile string) {
 
 // RenamePeerProfile updates the profile map key when a peer is renamed
 func (c *Config) RenamePeerProfile(oldName, newName string) {
-	if c.VPNProfiles == nil {
-		return
-	}
 	if p, ok := c.VPNProfiles[oldName]; ok {
 		delete(c.VPNProfiles, oldName)
 		c.VPNProfiles[newName] = p
+	}
+	if dl, ok := c.VPNDestinations[oldName]; ok {
+		delete(c.VPNDestinations, oldName)
+		c.VPNDestinations[newName] = dl
 	}
 }
 
@@ -2151,6 +2161,7 @@ func (c *Config) DeletePeerProfile(name string) {
 	if c.VPNProfiles != nil {
 		delete(c.VPNProfiles, name)
 	}
+	c.ClearDestinationLimit(name)
 }
 
 // PeerProject is the project a VPN client is attributed to; "" is global.

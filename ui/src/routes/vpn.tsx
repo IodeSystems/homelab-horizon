@@ -51,6 +51,7 @@ import {
   useEditPeer,
   usePeerTag,
   useMFAForever,
+  usePeerDestinations,
   useGetPeerConfig,
   useInvites,
   useMFAGrantSession,
@@ -376,6 +377,10 @@ function EditPeerDialog({
   const editPeer = useEditPeer();
   const peerTag = usePeerTag();
   const mfaForever = useMFAForever();
+  const [limited, setLimited] = useState(false);
+  const [destText, setDestText] = useState("");
+  const [destReason, setDestReason] = useState("");
+  const peerDest = usePeerDestinations();
   const projectsQuery = useProjects();
   const index = useMemo(
     () => buildProjectIndex(projectsQuery.data ?? []),
@@ -393,6 +398,9 @@ function EditPeerDialog({
     setTagReason("");
     setForever(!!peer.forever);
     setForeverReason("");
+    setLimited(!!peer.limited);
+    setDestText((peer.destinations ?? []).join("\n"));
+    setDestReason("");
     // Extract extra IPs (everything after the first /32 entry)
     const parts = peer.allowedIPs.split(",").map((s) => s.trim());
     const extra = parts.filter((p) => !p.endsWith("/32"));
@@ -402,6 +410,11 @@ function EditPeerDialog({
   const wasInfra = peer?.tag === "infra";
   const tagChanged = (tag === "infra") !== wasInfra || (tag === "infra" && tagReason.trim() !== "");
   const wasForever = !!peer?.forever;
+  const wasLimited = !!peer?.limited;
+  const destList = destText.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  const destChanged =
+    limited !== wasLimited ||
+    (limited && (destList.join("\n") !== (peer?.destinations ?? []).join("\n") || destReason.trim() !== ""));
   const foreverChanged = forever !== wasForever || (forever && foreverReason.trim() !== "");
   // The server refuses these; say so before Save rather than after.
   const tagProblem =
@@ -411,7 +424,9 @@ function EditPeerDialog({
         ? "A reason is required: an infra client skips MFA for good, so the reason is the record."
         : forever && !wasForever && !foreverReason.trim()
           ? "A reason is required: a device that stays unlocked skips MFA for good, so the reason is the record."
-          : "";
+          : limited && destChanged && !destReason.trim()
+            ? "A reason is required to limit what this device reaches."
+            : "";
 
   const handleSubmit = () => {
     if (!peer) return;
@@ -420,11 +435,20 @@ function EditPeerDialog({
       { publicKey: peer.publicKey, name: newName, extraIPs: extraIPs.trim(), profile, project },
       {
         onSuccess: () => {
+          const thenDest = () => {
+            if (!destChanged) return onClose();
+            peerDest.mutate(
+              limited
+                ? { name: newName, allow: destList, reason: destReason.trim() }
+                : { name: newName, clear: true },
+              { onSuccess: () => onClose() },
+            );
+          };
           const thenForever = () => {
-            if (!foreverChanged) return onClose();
+            if (!foreverChanged) return thenDest();
             mfaForever.mutate(
               { name: newName, on: forever, reason: forever ? foreverReason.trim() || undefined : undefined },
-              { onSuccess: () => onClose() },
+              { onSuccess: thenDest },
             );
           };
           if (!tagChanged) return thenForever();
@@ -533,6 +557,49 @@ function EditPeerDialog({
             {tagProblem}
           </Alert>
         )}
+        {profile !== "upstream" && (
+          <>
+            <TextField
+              select
+              label="Reaches"
+              fullWidth
+              margin="normal"
+              value={limited ? "limited" : "profile"}
+              onChange={(e) => setLimited(e.target.value === "limited")}
+              helperText={
+                limited
+                  ? "Only the list below (never more than its profile), plus DNS and the MFA portal. Enforced on routed traffic, on the gateway's own ports, and per vhost in HAProxy."
+                  : "Everything its profile allows."
+              }
+            >
+              <MenuItem value="profile">everything its profile allows</MenuItem>
+              <MenuItem value="limited">only a short list</MenuItem>
+            </TextField>
+            {limited && (
+              <>
+                <TextField
+                  label="Destinations, one per line"
+                  fullWidth
+                  multiline
+                  minRows={3}
+                  margin="normal"
+                  value={destText}
+                  onChange={(e) => setDestText(e.target.value)}
+                  placeholder={"192.168.1.20\ntcp:192.168.1.30:22\nservice:grafana\nhz"}
+                  helperText="An address or network, tcp:/udp:<address>:<port>, service:<name> (an HAProxy service), or hz (hz's own port). Empty: DNS and the portal only."
+                />
+                <TextField
+                  label={wasLimited ? "Reason (required to change the list)" : "Reason (required)"}
+                  fullWidth
+                  margin="normal"
+                  value={destReason}
+                  onChange={(e) => setDestReason(e.target.value)}
+                  placeholder="e.g. phone: office wiki and grafana only"
+                />
+              </>
+            )}
+          </>
+        )}
         <TextField
           label="Extra Allowed IPs"
           fullWidth
@@ -556,15 +623,20 @@ function EditPeerDialog({
             {mfaForever.error.message}
           </Alert>
         )}
+        {peerDest.error && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {peerDest.error.message}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
-          disabled={!name.trim() || editPeer.isPending || peerTag.isPending || mfaForever.isPending || tagProblem !== ""}
+          disabled={!name.trim() || editPeer.isPending || peerTag.isPending || mfaForever.isPending || peerDest.isPending || tagProblem !== ""}
         >
-          {editPeer.isPending || peerTag.isPending || mfaForever.isPending ? "Saving..." : "Save"}
+          {editPeer.isPending || peerTag.isPending || mfaForever.isPending || peerDest.isPending ? "Saving..." : "Save"}
         </Button>
       </DialogActions>
     </Dialog>
@@ -1092,6 +1164,13 @@ function VPNPage() {
             sx={{ cursor: peer.profile === "upstream" || peer.tag === "infra" ? "default" : "pointer" }}
           />
         </Tooltip>
+        {peer.limited && (
+          <Tooltip
+            title={`Reaches only: ${(peer.destinations ?? []).join(", ") || "DNS and the portal"}${peer.destinationsReason ? ` — ${peer.destinationsReason}` : ""}. Changed from Edit.`}
+          >
+            <Chip label="limited" size="small" color="info" variant="outlined" data-peer-limited={peer.name} sx={{ ml: 0.5 }} />
+          </Tooltip>
+        )}
       </>
     ),
     mfa: (

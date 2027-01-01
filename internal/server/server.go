@@ -31,6 +31,7 @@ import (
 	"github.com/iodesystems/homelab-horizon/internal/dnsmasq"
 	"github.com/iodesystems/homelab-horizon/internal/haproxy"
 	"github.com/iodesystems/homelab-horizon/internal/integration"
+	"github.com/iodesystems/homelab-horizon/internal/iptables"
 	"github.com/iodesystems/homelab-horizon/internal/letsencrypt"
 	"github.com/iodesystems/homelab-horizon/internal/monitor"
 	"github.com/iodesystems/homelab-horizon/internal/nested"
@@ -568,6 +569,7 @@ func NewWithConfig(cfg *config.Config, configPath string, dryRun bool, version s
 			HAProxyPorts: cfg.HAProxyJailPorts(),
 			ServerWGIP:   strings.TrimSpace(strings.Split(wg.GetAddress(), "/")[0]),
 			ListenPort:   listenPort,
+			Limits:       iptables.LimitsFromConfig(cfg),
 		}); err != nil {
 			slog.Warn("could not set up WG-FORWARD/WG-INPUT chains", "err", err)
 		}
@@ -1418,6 +1420,7 @@ func (s *Server) setupRoutes() *http.ServeMux {
 	mux.HandleFunc("/api/v1/mfa/exception", s.handleAPIMFAException)
 	mux.HandleFunc("/api/v1/mfa/exception/revoke", s.handleAPIMFAExceptionRevoke)
 	mux.HandleFunc("/api/v1/vpn/peers/tag", s.handleAPIPeerTag)
+	mux.HandleFunc(apitypes.PeerDestinationsPath, s.handleAPIPeerDestinations)
 
 	// Config manager. The first three are the machine protocol, authenticated
 	// as a VPN peer rather than as an admin — register is the one endpoint an

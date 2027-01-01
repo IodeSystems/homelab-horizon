@@ -162,6 +162,12 @@ type Inputs struct {
 	HAProxyPorts []string
 	Profiles     map[string]string // peer name → profile
 
+	// Limits are the VPN clients held to a short list of destinations
+	// (config.VPNDestinations, LimitsFromConfig): peer name → entries. A
+	// peer absent here reaches what its profile allows; present with no
+	// entries, DNS and the portal only. See limits.go.
+	Limits LimitSet
+
 	// GatewayLANIP is the gateway's own LAN address (config local_interface).
 	// Jailed peers may reach HAProxy's ports there as well as on ServerWGIP:
 	// split DNS answers the kiosk/portal name with this address, so a jail
@@ -302,6 +308,13 @@ func ExpectedRules(in Inputs) []Rule {
 			profile = "lan-access"
 		}
 
+		// A limited client: its short list, in place of its profile's
+		// rules (and never wider than them). Upstream takes no limit.
+		if ds, limited := in.Limits[p.Name]; limited && profile != "upstream" {
+			rules = append(rules, limitRules(ip, ds, in, profile)...)
+			continue
+		}
+
 		switch profile {
 		case "upstream":
 			rules = append(rules, upstreamRules(ip, in.ServerWGIP, in.ListenPort)...)
@@ -407,6 +420,7 @@ func staleIfaceRules(cfg *config.Config, peers []PeerInput, serverWGIP, listenPo
 		HAProxyPorts: cfg.HAProxyJailPorts(),
 		Profiles:     cfg.VPNProfiles,
 		GatewayLANIP: cfg.LocalInterface,
+		Limits:       LimitsFromConfig(cfg),
 	}
 	return ExpectedRules(in)
 }

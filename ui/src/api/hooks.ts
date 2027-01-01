@@ -1634,6 +1634,20 @@ export function useMFAGrantSession() {
   });
 }
 
+export function usePeerDestinations() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; allow?: string[]; reason?: string; clear?: boolean }) =>
+      apiFetch("/vpn/peers/destinations", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vpn", "peers"] });
+    },
+  });
+}
+
 export function useMFAForever() {
   const qc = useQueryClient();
   return useMutation({

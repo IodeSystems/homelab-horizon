@@ -13,6 +13,7 @@ import (
 
 	"github.com/iodesystems/homelab-horizon/internal/apitypes"
 	"github.com/iodesystems/homelab-horizon/internal/config"
+	"github.com/iodesystems/homelab-horizon/internal/iptables"
 	"github.com/iodesystems/homelab-horizon/internal/qr"
 	"github.com/iodesystems/homelab-horizon/internal/wireguard"
 )
@@ -304,6 +305,9 @@ func (s *Server) handleAPIDeletePeer(w http.ResponseWriter, r *http.Request) {
 	if peer != nil {
 		peerName = peer.Name
 	}
+	// A limit is baked into haproxy.cfg by address; the next client given
+	// this address must not inherit it, so the config is re-rendered below.
+	_, hadLimit := s.cfg().VPNDestinations[peerName]
 	wgPeers := s.snapshotWGPeers()
 	if err := s.updateConfig(func(cfg *config.Config) {
 		if peerName != "" {
@@ -325,6 +329,9 @@ func (s *Server) handleAPIDeletePeer(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("wg.Reload", "err", err)
 	}
 	s.rebuildWGChains()
+	if hadLimit {
+		s.applyMFAJailConfig()
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"ok": true})
@@ -567,6 +574,7 @@ func (s *Server) wgChainOpts() wireguard.ForwardChainOpts {
 		ServerWGIP:   strings.TrimSpace(strings.Split(s.wg.GetAddress(), "/")[0]),
 		ListenPort:   listenPort,
 		GatewayLANIP: cfg.LocalInterface,
+		Limits:       iptables.LimitsFromConfig(cfg),
 	}
 }
 

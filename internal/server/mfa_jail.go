@@ -26,15 +26,50 @@ import (
 // mfaJailFor builds the HAProxy jail parameters from config. Returns a disabled
 // jail when MFA is off, so the generated config is byte-identical to what it
 // was before this feature for anyone not using MFA.
+//
+// The destination limits ride along (MFAJail.Limits), with MFA on or off: every
+// caller that sets the jail sets them, so no path renders haproxy.cfg without
+// them.
 func mfaJailFor(cfg *config.Config, backends []haproxy.Backend) haproxy.MFAJail {
+	limits := vpnLimitsFor(cfg)
 	if !cfg.VPNMFAEnabled {
-		return haproxy.MFAJail{}
+		return haproxy.MFAJail{Limits: limits}
 	}
 	return haproxy.MFAJail{
 		Enabled:   true,
 		ACLPath:   cfg.MFAJailACLPath(),
 		PortalURL: portalRedirectURL(cfg, backends),
+		Limits:    limits,
 	}
+}
+
+// vpnLimitsFor is the L7 view of config.VPNDestinations: each limited
+// client's address and its service entries. A client whose address is not in
+// WGPeers is left out here; at L3, WG-INPUT drops it from HAProxy's ports
+// unless it has a service entry.
+func vpnLimitsFor(cfg *config.Config) []haproxy.VPNLimit {
+	if len(cfg.VPNDestinations) == 0 {
+		return nil
+	}
+	addr := map[string]string{}
+	for _, p := range cfg.WGPeers {
+		addr[p.Name] = peerAddress(p.AllowedIPs)
+	}
+	var out []haproxy.VPNLimit
+	for name := range cfg.VPNDestinations {
+		if cfg.GetPeerProfile(name) == config.ProfileUpstream || addr[name] == "" {
+			continue
+		}
+		ds, _ := cfg.DestinationLimitFor(name)
+		l := haproxy.VPNLimit{Source: addr[name]}
+		for _, d := range ds {
+			if d.Kind == config.DestService {
+				l.Services = append(l.Services, d.Service)
+			}
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // portalRedirectURL is where a jailed peer gets bounced when it asks for

@@ -217,6 +217,19 @@ type MFAJail struct {
 	// else. Empty falls back to a bare 403: correct, but it looks like a broken
 	// service rather than a login prompt.
 	PortalURL string
+
+	// Limits are the VPN clients held to a short list of destinations
+	// (config.VPNDestinations): of HAProxy's vhosts, each reaches only its
+	// listed services and the MFA portal. Independent of Enabled — a limit
+	// holds with MFA off too. The L3 half (iptables limits.go) decides
+	// whether the client reaches HAProxy's ports at all.
+	Limits []VPNLimit
+}
+
+// VPNLimit is one limited client at L7.
+type VPNLimit struct {
+	Source   string   // the client's address, e.g. "10.100.0.5"
+	Services []string // service (backend) names it may reach
 }
 
 // Error503Path is where errors/503.http goes, relative to the directory
@@ -727,6 +740,56 @@ func serverProto(proto string) string {
 // the one we want: a jailed peer asking for some other host is sent to the
 // portal rather than first upgraded to HTTPS on a host it may not reach.
 func mfaJailRules(j MFAJail, backends []Backend) string {
+	return jailOnlyRules(j, backends) + vpnLimitRules(j.Limits, backends)
+}
+
+// vpnLimitRules renders the L7 half of the destination limits: a limited
+// client asking for any vhost but its listed services or the MFA portal is
+// refused. Emitted after the jail's rules, so a jailed limited client is still
+// sent to the portal first. A listed service with no backend here is left out —
+// its ACL is not declared, and the client reaches it through nothing.
+//
+//	acl vpn_limit_0 src 10.100.0.5/32
+//	http-request deny deny_status 403 if vpn_limit_0 !host_grafana !host_hz
+func vpnLimitRules(limits []VPNLimit, backends []Backend) string {
+	if len(limits) == 0 {
+		return ""
+	}
+	have := map[string]bool{}
+	var portals []string
+	for _, b := range backends {
+		have[b.Name] = true
+		if b.MFAPortal {
+			portals = append(portals, "!host_"+sanitizeName(b.Name))
+		}
+	}
+	sorted := append([]VPNLimit(nil), limits...)
+	sort.Slice(sorted, func(a, b int) bool { return sorted[a].Source < sorted[b].Source })
+
+	var sb strings.Builder
+	sb.WriteString("    # VPN destination limits: these clients reach only their listed services (and the MFA portal).\n")
+	for i, l := range sorted {
+		if l.Source == "" {
+			continue
+		}
+		acl := fmt.Sprintf("vpn_limit_%d", i)
+		fmt.Fprintf(&sb, "    acl %s src %s/32\n", acl, l.Source)
+		cond := []string{acl}
+		names := append([]string(nil), l.Services...)
+		sort.Strings(names)
+		for _, n := range names {
+			if have[n] {
+				cond = append(cond, "!host_"+sanitizeName(n))
+			}
+		}
+		cond = append(cond, portals...)
+		fmt.Fprintf(&sb, "    http-request deny deny_status 403 if %s\n", strings.Join(cond, " "))
+	}
+	return sb.String()
+}
+
+// jailOnlyRules is the MFA jail's part of mfaJailRules.
+func jailOnlyRules(j MFAJail, backends []Backend) string {
 	if !j.Enabled || j.ACLPath == "" {
 		return ""
 	}
