@@ -546,7 +546,9 @@ function HAFleetTab() {
 
 // --- VPN MFA Tab ---
 
-const ALL_DURATIONS = ["2h", "4h", "8h", "forever"];
+// No "forever": a device that stays unlocked is an admin's per-device grant
+// (Edit Peer on the VPN page), never a session a person picks.
+const ALL_DURATIONS = ["2h", "4h", "8h"];
 
 // Admin access. Lives on the System tab for now; it belongs on Settings →
 // Users once that exists, alongside accounts, rotation and idle timeout.
@@ -1012,19 +1014,10 @@ function VPNMFATab() {
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
               {ALL_DURATIONS.map((d) => {
                 const active = durations.includes(d);
-                // Scope "all" drops a permanent session (config.MFADurations).
-                const off = d === "forever" && mfa.data?.scope === "all";
                 return (
                   <Chip
                     key={d}
-                    disabled={off}
-                    label={
-                      d === "forever"
-                        ? off
-                          ? "Permanent (not under scope all)"
-                          : "Permanent"
-                        : d
-                    }
+                    label={d}
                     color={active ? "primary" : "default"}
                     variant={active ? "filled" : "outlined"}
                     onClick={() => {

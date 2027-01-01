@@ -3419,6 +3419,12 @@ export interface PeerResp {
    */
   tag: string;
   mfaExempt?: string;
+  /**
+   * Forever is whether an admin set this device to stay unlocked — shown
+   * whether or not it is honoured (scope "all" does not), so the grant
+   * can be seen and cleared. MFAExempt says whether it counts right now.
+   */
+  forever?: boolean;
 }
 /**
  * PeerAddReq creates a VPN client. Project is optional; empty is global, and
@@ -3529,6 +3535,20 @@ export interface MFAVerifyResponse {
   expiry?: string;
 }
 /**
+ * MFAForeverPath sets or clears a device's forever grant (admin only).
+ */
+export const MFAForeverPath = "/api/v1/mfa/forever";
+/**
+ * MFAForeverReq sets (On) or clears a VPN client's forever grant: the device
+ * stays unlocked, with no MFA, while scope is admins-exempt. Reason is
+ * required to set one.
+ */
+export interface MFAForeverReq {
+  name: string;
+  on: boolean;
+  reason?: string;
+}
+/**
  * PeerTagReq tags a VPN client "user" (a person; MFA applies) or "infra" (a
  * machine; exempt from MFA while vpn-only). Reason is required for infra.
  */
@@ -3539,8 +3559,9 @@ export interface PeerTagReq {
 }
 /**
  * MFAExemptResp is one VPN client that is NOT jailed right now, and why:
- * "upstream", "infra", "exception", "admin", "session-forever" or "session".
- * Reason/SetBy/SetAt carry the record behind an infra tag or an exception.
+ * "upstream", "infra", "exception", "admin", "forever" or "session".
+ * Reason/SetBy/SetAt carry the record behind an infra tag, an exception or a
+ * forever device.
  */
 export interface MFAExemptResp {
   name: string;
@@ -3578,7 +3599,8 @@ export interface MFASettingsResponse {
    * Exempt is every VPN client that skips MFA right now, and why — the
    * report the owner reasons about (2026-11-07). Persons with a live session
    * are listed too: "session" is how the jail is passed, not a bypass, but
-   * "session-forever" is standing and belongs in the same view.
+   * "forever" (a device an admin set to stay unlocked) is standing and
+   * belongs in the same view.
    */
   exempt?: MFAExemptResp[];
   /**

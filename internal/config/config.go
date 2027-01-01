@@ -453,7 +453,20 @@ type Config struct {
 	VPNMFAEnabled   bool              `json:"vpn_mfa_enabled,omitempty"`
 	VPNMFADurations []string          `json:"vpn_mfa_durations,omitempty"` // e.g. ["2h","4h","8h","forever"]
 	VPNMFASecrets   map[string]string `json:"vpn_mfa_secrets,omitempty"`   // peer name -> base32 TOTP secret
-	VPNMFASessions  map[string]int64  `json:"vpn_mfa_sessions,omitempty"`  // peer name -> expiry unix timestamp (0 = forever)
+	VPNMFASessions  map[string]int64  `json:"vpn_mfa_sessions,omitempty"`  // peer name -> expiry unix timestamp; always in the future when set (see VPNForeverDevices)
+
+	// VPNForeverDevices are VPN clients an admin has set to stay unlocked:
+	// the device answers MFA never again (owner, 2027-01-01: "My phone wants
+	// forever, or at least, a very low frustration VPN experience"). It used
+	// to be a session a person could pick for themselves at verify (expiry 0
+	// in VPNMFASessions); now only an admin grants it, per device, with a
+	// reason, and every one is reported (MFAExemption, hz doctor).
+	// MigrateForeverSessions carries the old sessions over, so no device
+	// that had forever loses it. Honoured only under scope admins-exempt,
+	// exactly as the old forever session was: scope "all" exists to remove
+	// standing bypasses for people. Revoked for inactivity when the operator
+	// set a timeout, as the old session was (StaleMFASessions).
+	VPNForeverDevices map[string]ForeverDevice `json:"vpn_forever_devices,omitempty"` // peer name -> grant
 
 	// VPNMFAInactivityMinutes re-jails a peer that has gone quiet, without
 	// waiting for its session to expire. Zero disables it, which is the
@@ -1829,6 +1842,7 @@ func LoadFromJSON(data []byte) (*Config, error) {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
 	cfg.MigrateInstanceDNSGrants()
+	cfg.MigrateForeverSessions()
 	return cfg, nil
 }
 
@@ -1882,6 +1896,9 @@ func Save(path string, cfg *Config) error {
 	// Same reason: a restored config predating N4h has TLS domains and no
 	// DNS grant, which ValidateHZInstances below refuses.
 	cfg.MigrateInstanceDNSGrants()
+	// Same reason: a restored config may still carry forever MFA sessions
+	// (expiry 0); each becomes a per-device grant, never a dropped session.
+	cfg.MigrateForeverSessions()
 	// Refuse to write a config whose project tree does not hold together. Save is the
 	// one chokepoint every writer goes through, so a bad parent or a service naming a
 	// project that does not exist is caught here rather than surfacing later as an
@@ -2249,14 +2266,28 @@ func (c *Config) MFAInactivityTimeout() time.Duration {
 // after a WireGuard restart — revoking on it would clear every session on the
 // box the moment wg0 bounced. A peer with no tunnel cannot reach anything
 // anyway, so its jail state is moot until it handshakes again.
+//
+// A forever device is included: the forever session it replaced was revoked
+// for inactivity too, and the timeout is what PCI DSS 8.2.8 measures (re-auth
+// after idling), so an operator who set one keeps it for every person's
+// device. With the timeout off (the default) nothing here applies.
 func (c *Config) StaleMFASessions(lastByPeer map[string]time.Time, now time.Time) []string {
 	timeout := c.MFAInactivityTimeout()
-	if timeout == 0 || len(c.VPNMFASessions) == 0 {
+	if timeout == 0 || len(c.VPNMFASessions)+len(c.VPNForeverDevices) == 0 {
 		return nil
 	}
 
-	stale := make([]string, 0, len(c.VPNMFASessions))
+	names := make([]string, 0, len(c.VPNMFASessions)+len(c.VPNForeverDevices))
 	for name := range c.VPNMFASessions {
+		names = append(names, name)
+	}
+	for name := range c.VPNForeverDevices {
+		if _, dup := c.VPNMFASessions[name]; !dup {
+			names = append(names, name)
+		}
+	}
+	stale := make([]string, 0, len(names))
+	for _, name := range names {
 		last, ok := lastByPeer[name]
 		if !ok || last.IsZero() {
 			continue
@@ -2803,12 +2834,13 @@ const (
 
 // DefaultMFADurations is the session-duration allowlist when the operator has
 // not set one.
-var DefaultMFADurations = []string{"2h", "4h", "8h", "forever"}
+var DefaultMFADurations = []string{"2h", "4h", "8h"}
 
 // MFADurations is the session durations a peer may request: the operator's
-// list (or the default), without "forever" under scope "all" — a permanent
-// session is a standing bypass, and MFAExemption would not honour it. If
-// that leaves nothing (the operator allowed only "forever"), the default
+// list (or the default), never "forever". A device that stays unlocked is an
+// admin's per-device grant (VPNForeverDevices), not something a person picks
+// at verify; an operator list that still names "forever" has it dropped here.
+// If that leaves nothing (the operator allowed only "forever"), the default
 // list applies, so a person can still verify.
 func (c *Config) MFADurations() []string {
 	if out := c.mfaDurationsFrom(c.VPNMFADurations); len(out) > 0 {
@@ -2820,7 +2852,7 @@ func (c *Config) MFADurations() []string {
 func (c *Config) mfaDurationsFrom(allowed []string) []string {
 	out := make([]string, 0, len(allowed))
 	for _, d := range allowed {
-		if d == "forever" && c.MFAScope() == MFAScopeAll {
+		if d == "forever" {
 			continue
 		}
 		out = append(out, d)
@@ -3033,6 +3065,62 @@ func (c *Config) PruneExpiredMFASessions() bool {
 	return pruned
 }
 
+// ForeverDevice is an admin's grant that one VPN client stays unlocked.
+type ForeverDevice struct {
+	Reason string `json:"reason"`           // why, for the audit trail; required
+	SetAt  int64  `json:"set_at,omitempty"` // unix seconds; 0 when carried over from a forever session
+	SetBy  string `json:"set_by,omitempty"` // best-effort attribution
+}
+
+// ForeverCarriedOverReason is the reason MigrateForeverSessions records.
+const ForeverCarriedOverReason = "carried over: this device had a forever MFA session before forever became a per-device admin grant"
+
+// SetForeverDevice grants a device forever. Callers validate the reason and
+// the peer; this only stores what it is given. Any timed session is dropped:
+// the grant supersedes it, and revoking the grant must not leave one behind.
+func (c *Config) SetForeverDevice(name string, fd ForeverDevice) {
+	if c.VPNForeverDevices == nil {
+		c.VPNForeverDevices = make(map[string]ForeverDevice)
+	}
+	c.VPNForeverDevices[name] = fd
+	c.ClearMFASession(name)
+}
+
+// ClearForeverDevice removes a forever grant. Returns false if there was none.
+func (c *Config) ClearForeverDevice(name string) bool {
+	if _, ok := c.VPNForeverDevices[name]; !ok {
+		return false
+	}
+	delete(c.VPNForeverDevices, name)
+	return true
+}
+
+// IsForeverDevice reports whether a device has a forever grant (whether or
+// not it is honoured — see MFAExemption).
+func (c *Config) IsForeverDevice(name string) bool {
+	_, ok := c.VPNForeverDevices[name]
+	return ok
+}
+
+// MigrateForeverSessions turns every forever MFA session (expiry 0) into a
+// per-device forever grant, so a device that had forever keeps it. Idempotent:
+// afterwards no session has expiry 0. A device that already has a grant
+// keeps its own. Run at load, before anything reads the sessions.
+func (c *Config) MigrateForeverSessions() {
+	for name, expiry := range c.VPNMFASessions {
+		if expiry != 0 {
+			continue
+		}
+		if !c.IsForeverDevice(name) {
+			if c.VPNForeverDevices == nil {
+				c.VPNForeverDevices = make(map[string]ForeverDevice)
+			}
+			c.VPNForeverDevices[name] = ForeverDevice{Reason: ForeverCarriedOverReason, SetBy: "carried over"}
+		}
+		delete(c.VPNMFASessions, name)
+	}
+}
+
 // InfraClient tags a VPN client a machine that needs no MFA.
 type InfraClient struct {
 	Reason string `json:"reason"`           // why, for the audit trail; required
@@ -3067,12 +3155,12 @@ func (c *Config) IsInfraClient(name string) bool {
 
 // MFA exemption reasons, as MFAExemption reports them.
 const (
-	MFAExemptUpstream       = "upstream"        // a nested hz's client: hz's API only
-	MFAExemptInfra          = "infra"           // a client tagged infra (VPNInfraClients)
-	MFAExemptException      = "exception"       // a live, time-limited MFAException
-	MFAExemptAdmin          = "admin"           // a VPN admin, scope admins-exempt only
-	MFAExemptSessionForever = "session-forever" // a person passed MFA and chose "forever"
-	MFAExemptSession        = "session"         // a person passed MFA; the session is live
+	MFAExemptUpstream  = "upstream"  // a nested hz's client: hz's API only
+	MFAExemptInfra     = "infra"     // a client tagged infra (VPNInfraClients)
+	MFAExemptException = "exception" // a live, time-limited MFAException
+	MFAExemptAdmin     = "admin"     // a VPN admin, scope admins-exempt only
+	MFAExemptForever   = "forever"   // an admin set this device to stay unlocked (VPNForeverDevices)
+	MFAExemptSession   = "session"   // a person passed MFA; the session is live
 )
 
 // MFAExemption reports why a peer is NOT jailed, or "" when it is (or when
@@ -3109,20 +3197,20 @@ func (c *Config) MFAExemption(name string) string {
 			}
 		}
 	}
+	// A device set to stay unlocked. A standing bypass for a person's
+	// device, which is what scope "all" exists to remove: not honoured
+	// there (as the forever session it replaced was not). The person
+	// verifies and gets a time-limited session.
+	if c.IsForeverDevice(name) && c.MFAScope() != MFAScopeAll {
+		return MFAExemptForever
+	}
 	if c.VPNMFASessions != nil {
-		if expiry, ok := c.VPNMFASessions[name]; ok {
-			// "forever" is a standing bypass for a person, which is what
-			// scope "all" exists to remove: not honoured there. The person
-			// verifies again and gets a time-limited session.
-			if expiry == 0 {
-				if c.MFAScope() == MFAScopeAll {
-					return ""
-				}
-				return MFAExemptSessionForever
-			}
-			if expiry > time.Now().Unix() {
-				return MFAExemptSession
-			}
+		// A session is always time-limited. An expiry of 0 is the old
+		// forever session, which MigrateForeverSessions turns into a
+		// grant at load; one that somehow remains is not honoured, since
+		// nothing recorded who granted it or why.
+		if expiry, ok := c.VPNMFASessions[name]; ok && expiry != 0 && expiry > time.Now().Unix() {
+			return MFAExemptSession
 		}
 	}
 	return ""
@@ -3133,6 +3221,10 @@ func (c *Config) RenameMFAPeer(oldName, newName string) {
 	if ic, ok := c.VPNInfraClients[oldName]; ok {
 		delete(c.VPNInfraClients, oldName)
 		c.VPNInfraClients[newName] = ic
+	}
+	if fd, ok := c.VPNForeverDevices[oldName]; ok {
+		delete(c.VPNForeverDevices, oldName)
+		c.VPNForeverDevices[newName] = fd
 	}
 	if c.VPNMFASecrets != nil {
 		if s, ok := c.VPNMFASecrets[oldName]; ok {
@@ -3166,6 +3258,7 @@ func (c *Config) DeleteMFAPeer(name string) {
 	c.ClearPasskeys(name)
 	c.RevokeMFAException(name)
 	c.ClearInfraClient(name)
+	c.ClearForeverDevice(name)
 }
 
 // GetAllowedIPsForProfile returns client-side AllowedIPs for a routing profile

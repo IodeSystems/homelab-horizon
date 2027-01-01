@@ -51,14 +51,14 @@ func (s *Server) handleAPIMFAStatus(w http.ResponseWriter, r *http.Request) {
 		_, resp.Enrolled = cfg.VPNMFASecrets[peerName]
 	}
 
-	if cfg.VPNMFASessions != nil {
-		if expiry, ok := cfg.VPNMFASessions[peerName]; ok {
-			forever := expiry == 0 && cfg.MFAScope() != config.MFAScopeAll
-			resp.SessionActive = forever || expiry > time.Now().Unix()
-			if expiry != 0 {
-				resp.SessionExpiry = time.Unix(expiry, 0).Format(time.RFC3339)
-			}
-		}
+	// The same decision the jail makes: a forever device is active with no
+	// expiry; a timed session is active until it lapses.
+	switch cfg.MFAExemption(peerName) {
+	case config.MFAExemptForever:
+		resp.SessionActive = true
+	case config.MFAExemptSession:
+		resp.SessionActive = true
+		resp.SessionExpiry = time.Unix(cfg.VPNMFASessions[peerName], 0).Format(time.RFC3339)
 	}
 
 	resp.UIURL = kioskUIURL(cfg)
@@ -199,9 +199,11 @@ func (s *Server) handleAPIMFAVerify(w http.ResponseWriter, r *http.Request) {
 func (s *Server) mfaSessionExpiry(cfg *config.Config, requested string) (int64, error) {
 	duration := strings.TrimSpace(requested)
 
+	// MFADurations never holds "forever": a device that stays unlocked is
+	// an admin's grant (POST /api/v1/mfa/forever), not a person's pick.
 	valid := false
 	for _, a := range cfg.MFADurations() {
-		if a == duration || (duration == "" && a == "forever") {
+		if a == duration {
 			valid = true
 			break
 		}
@@ -209,13 +211,9 @@ func (s *Server) mfaSessionExpiry(cfg *config.Config, requested string) (int64, 
 	if !valid {
 		return 0, fmt.Errorf("duration not allowed")
 	}
-
-	if duration == "" || duration == "forever" {
-		return 0, nil
-	}
 	d, err := time.ParseDuration(duration)
-	if err != nil {
-		return 0, fmt.Errorf("invalid duration: %w", err)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid duration %q", duration)
 	}
 	return time.Now().Add(d).Unix(), nil
 }
@@ -294,17 +292,10 @@ func (s *Server) handleAPIMFAGrantSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	var expiry int64
-	duration := strings.TrimSpace(req.Duration)
-	if duration == "" || duration == "forever" {
-		expiry = 0
-	} else {
-		d, err := time.ParseDuration(duration)
-		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, "Invalid duration: "+err.Error())
-			return
-		}
-		expiry = time.Now().Add(d).Unix()
+	expiry, err := grantSessionExpiry(s.cfg(), req.Duration, time.Now())
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 
 	if err := s.updateConfig(func(cfg *config.Config) {
@@ -317,6 +308,85 @@ func (s *Server) handleAPIMFAGrantSession(w http.ResponseWriter, r *http.Request
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+}
+
+// grantSessionExpiry decides an admin's session grant: a positive duration no
+// longer than the longest a person may pick at verify. Never forever — that is
+// a per-device grant with a reason (POST /api/v1/mfa/forever), and a session
+// with expiry 0 would be an unrecorded one.
+func grantSessionExpiry(cfg *config.Config, requested string, now time.Time) (int64, error) {
+	duration := strings.TrimSpace(requested)
+	if duration == "" || duration == "forever" {
+		return 0, fmt.Errorf("a session is time-limited; to keep a device unlocked, set it forever with a reason (%s)", apitypes.MFAForeverPath)
+	}
+	d, err := time.ParseDuration(duration)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid duration %q", duration)
+	}
+	var longest time.Duration
+	for _, a := range cfg.MFADurations() {
+		if ad, err := time.ParseDuration(a); err == nil && ad > longest {
+			longest = ad
+		}
+	}
+	if d > longest {
+		return 0, fmt.Errorf("duration %s is longer than the longest allowed session (%s)", d, longest)
+	}
+	return now.Add(d).Unix(), nil
+}
+
+// handleAPIMFAForever sets or clears a device's forever grant (admin only).
+// POST apitypes.MFAForeverReq.
+func (s *Server) handleAPIMFAForever(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		writeJSONError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	var req apitypes.MFAForeverReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Invalid JSON")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	reason := strings.TrimSpace(req.Reason)
+	if name == "" {
+		writeJSONError(w, http.StatusBadRequest, "peer name required")
+		return
+	}
+	exists := false
+	for _, p := range s.wg.GetPeers() {
+		if p.Name == name {
+			exists = true
+			break
+		}
+	}
+	if req.On && !exists {
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("no VPN client named %q", name))
+		return
+	}
+	if req.On && reason == "" {
+		writeJSONError(w, http.StatusBadRequest, "reason required — a forever device skips MFA for good, so the reason is the record")
+		return
+	}
+	actor := s.adminActor(r)
+	if err := s.updateConfig(func(cfg *config.Config) {
+		if req.On {
+			cfg.SetForeverDevice(name, config.ForeverDevice{Reason: reason, SetAt: time.Now().Unix(), SetBy: actor})
+		} else {
+			cfg.ClearForeverDevice(name)
+		}
+	}); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
+		return
+	}
+	// Loud, like an infra tag: a forever device weakens the control.
+	slog.Warn("VPN client forever", "peer", name, "on", req.On, "reason", reason, "by", actor)
+	s.rebuildWGChains()
+	writeJSON(w, map[string]any{"ok": true, "name": name, "on": req.On})
 }
 
 // handleAPIMFARevokeSession revokes a peer's MFA session (admin only).
@@ -344,8 +414,11 @@ func (s *Server) handleAPIMFARevokeSession(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Revoking is the one quick action that locks a device again, so it
+	// ends a forever grant too.
 	if err := s.updateConfig(func(cfg *config.Config) {
 		cfg.ClearMFASession(name)
+		cfg.ClearForeverDevice(name)
 	}); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
 		return
@@ -636,6 +709,9 @@ func mfaExemptReport(cfg *config.Config, peers []string) (exempt []apitypes.MFAE
 		case config.MFAExemptException:
 			ex := cfg.VPNMFAExceptions[name]
 			e.Reason, e.SetBy, e.SetAt = ex.Reason, ex.GrantedBy, stamp(ex.GrantedAt)
+		case config.MFAExemptForever:
+			fd := cfg.VPNForeverDevices[name]
+			e.Reason, e.SetBy, e.SetAt = fd.Reason, fd.SetBy, stamp(fd.SetAt)
 		}
 		exempt = append(exempt, e)
 	}
@@ -780,6 +856,7 @@ func (s *Server) startMFASessionPruner(done <-chan struct{}) {
 					if err := s.updateConfig(func(cfg *config.Config) {
 						for _, name := range stale {
 							cfg.ClearMFASession(name)
+							cfg.ClearForeverDevice(name)
 						}
 					}); err != nil {
 						slog.Warn("updateConfig revoke idle MFA sessions", "err", err)

@@ -81,7 +81,7 @@ function MFAPage() {
   }
 
   const data = status.data;
-  const durations = data?.durations ?? ["2h", "4h", "8h", "forever"];
+  const durations = data?.durations ?? ["2h", "4h", "8h"];
 
   // Already has an active session
   if (data?.sessionActive) {

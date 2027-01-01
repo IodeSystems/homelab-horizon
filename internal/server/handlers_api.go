@@ -653,6 +653,7 @@ func (s *Server) handleAPIVPNPeers(w http.ResponseWriter, r *http.Request) {
 		if s.cfg().IsInfraClient(p.Name) {
 			pr.Tag = peerTagInfra
 		}
+		pr.Forever = s.cfg().IsForeverDevice(p.Name)
 		if s.cfg().VPNMFAEnabled {
 			pr.MFAExempt = s.cfg().MFAExemption(p.Name)
 		}
@@ -674,13 +675,11 @@ func (s *Server) handleAPIVPNPeers(w http.ResponseWriter, r *http.Request) {
 			if s.cfg().VPNMFASecrets != nil {
 				_, pr.MFAEnrolled = s.cfg().VPNMFASecrets[p.Name]
 			}
-			if s.cfg().VPNMFASessions != nil {
-				if expiry, ok := s.cfg().VPNMFASessions[p.Name]; ok {
-					pr.MFASessionActive = expiry == 0 || expiry > time.Now().Unix()
-					if expiry != 0 {
-						pr.MFASessionExpiry = time.Unix(expiry, 0).Format(time.RFC3339)
-					}
-				}
+			// A live timed session. A forever device is reported by
+			// mfaExempt ("forever"), the jail's own answer.
+			if expiry, ok := s.cfg().VPNMFASessions[p.Name]; ok && expiry > time.Now().Unix() {
+				pr.MFASessionActive = true
+				pr.MFASessionExpiry = time.Unix(expiry, 0).Format(time.RFC3339)
 			}
 		}
 		peers = append(peers, pr)

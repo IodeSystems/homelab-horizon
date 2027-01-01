@@ -1347,16 +1347,31 @@ changes for anyone not using this.
 ### Sessions
 
 Verifying a code opens a session for a duration the operator allows
-(`vpn_mfa_durations`, default `2h`/`4h`/`8h`/`forever`). Expiry is pruned on a
-60s tick, so a session outlives its nominal end by up to a minute.
+(`vpn_mfa_durations`, default `2h`/`4h`/`8h`). A session always ends: a list that
+still names `forever` has it dropped. Expiry is pruned on a 60s tick, so a session
+outlives its nominal end by up to a minute.
 
 Per-peer controls live on the **VPN** page, on each peer's row — **revoke
 session** re-jails a peer immediately, and **grant session** opens an 8h one
-without a code, for when someone has lost their authenticator. The enable
+without a code, for when someone has lost their authenticator. An admin's grant
+is no longer than the longest allowed duration. The enable
 toggle and the allowed durations are in **Settings → VPN Multi-Factor
 Authentication**.
 
-`forever` is a real session, not an exemption — revoking still applies.
+### Devices that stay unlocked (forever)
+
+A device can be set to never ask for MFA — a phone on always-on VPN, say. It is
+an admin's choice per device, with a reason: **Edit Peer → MFA for this device →
+forever** (`POST /api/v1/mfa/forever` `{"name", "on", "reason"}`). A person cannot
+pick it at verify. It is honoured only while `vpn_mfa_scope` is `admins-exempt`,
+is listed with its reason under **Settings → VPN clients without MFA** and by
+`hz doctor`, and ends when its session is revoked (the chip's ✕ on the VPN page),
+when the device is removed, or — if the operator set one — by the inactivity
+timeout.
+
+A config written before this (a session with expiry `0` in `vpn_mfa_sessions`)
+is carried over at load: each such device becomes a forever device with the
+reason "carried over", so no device that had forever loses it.
 
 ### Enforcement scope
 

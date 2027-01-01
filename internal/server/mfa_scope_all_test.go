@@ -6,25 +6,25 @@ import (
 	"github.com/iodesystems/homelab-horizon/internal/config"
 )
 
-// Under scope "all" a verify cannot mint a forever session: the request is
-// refused, so the peer is never told it has a session the jail ignores.
-// Positive control: the default scope accepts the same request.
-func TestVerifyRefusesForeverUnderScopeAll(t *testing.T) {
+// A verify cannot mint a forever session in either scope: "forever" and an
+// empty duration are refused, so a person is never handed a standing bypass —
+// that is an admin's per-device grant now. A timed duration still works, which
+// is the positive control that the refusal is about forever, not about verify.
+func TestVerifyNeverMintsForever(t *testing.T) {
 	s := &Server{}
-	cfg := &config.Config{VPNMFAEnabled: true}
-	for _, d := range []string{"forever", ""} {
-		if exp, err := s.mfaSessionExpiry(cfg, d); err != nil || exp != 0 {
-			t.Fatalf("control: default scope, %q: expiry %d err %v", d, exp, err)
+	for _, scope := range []string{"", config.MFAScopeAll} {
+		cfg := &config.Config{VPNMFAEnabled: true, VPNMFAScope: scope}
+		for _, d := range []string{"forever", ""} {
+			if _, err := s.mfaSessionExpiry(cfg, d); err == nil {
+				t.Errorf("scope %q: %q accepted", scope, d)
+			}
 		}
-	}
-
-	cfg.VPNMFAScope = config.MFAScopeAll
-	for _, d := range []string{"forever", ""} {
-		if _, err := s.mfaSessionExpiry(cfg, d); err == nil {
-			t.Errorf("scope all: %q accepted", d)
+		cfg.VPNMFADurations = []string{"forever", "2h"}
+		if _, err := s.mfaSessionExpiry(cfg, "forever"); err == nil {
+			t.Errorf("scope %q: operator list naming forever: accepted", scope)
 		}
-	}
-	if exp, err := s.mfaSessionExpiry(cfg, "2h"); err != nil || exp == 0 {
-		t.Errorf("scope all: 2h refused: expiry %d err %v", exp, err)
+		if exp, err := s.mfaSessionExpiry(cfg, "2h"); err != nil || exp == 0 {
+			t.Errorf("scope %q: 2h refused: expiry %d err %v", scope, exp, err)
+		}
 	}
 }

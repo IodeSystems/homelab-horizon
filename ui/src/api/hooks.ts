@@ -1634,6 +1634,21 @@ export function useMFAGrantSession() {
   });
 }
 
+export function useMFAForever() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; on: boolean; reason?: string }) =>
+      apiFetch("/mfa/forever", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["mfa", "settings"] });
+      qc.invalidateQueries({ queryKey: ["vpn", "peers"] });
+    },
+  });
+}
+
 export function useMFARevokeSession() {
   const qc = useQueryClient();
   return useMutation({

@@ -1053,6 +1053,10 @@ type PeerResp struct {
 	// (config.MFAExemption), "" when it does not or MFA is off.
 	Tag       string `json:"tag"`
 	MFAExempt string `json:"mfaExempt,omitempty"`
+	// Forever is whether an admin set this device to stay unlocked — shown
+	// whether or not it is honoured (scope "all" does not), so the grant
+	// can be seen and cleared. MFAExempt says whether it counts right now.
+	Forever bool `json:"forever,omitempty"`
 }
 
 // PeerAddReq creates a VPN client. Project is optional; empty is global, and
@@ -1157,6 +1161,18 @@ type MFAVerifyResponse struct {
 	Expiry string `json:"expiry,omitempty"`
 }
 
+// MFAForeverPath sets or clears a device's forever grant (admin only).
+const MFAForeverPath = "/api/v1/mfa/forever"
+
+// MFAForeverReq sets (On) or clears a VPN client's forever grant: the device
+// stays unlocked, with no MFA, while scope is admins-exempt. Reason is
+// required to set one.
+type MFAForeverReq struct {
+	Name   string `json:"name"`
+	On     bool   `json:"on"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // PeerTagReq tags a VPN client "user" (a person; MFA applies) or "infra" (a
 // machine; exempt from MFA while vpn-only). Reason is required for infra.
 type PeerTagReq struct {
@@ -1166,8 +1182,9 @@ type PeerTagReq struct {
 }
 
 // MFAExemptResp is one VPN client that is NOT jailed right now, and why:
-// "upstream", "infra", "exception", "admin", "session-forever" or "session".
-// Reason/SetBy/SetAt carry the record behind an infra tag or an exception.
+// "upstream", "infra", "exception", "admin", "forever" or "session".
+// Reason/SetBy/SetAt carry the record behind an infra tag, an exception or a
+// forever device.
 type MFAExemptResp struct {
 	Name   string `json:"name"`
 	Why    string `json:"why"`
@@ -1199,7 +1216,8 @@ type MFASettingsResponse struct {
 	// Exempt is every VPN client that skips MFA right now, and why — the
 	// report the owner reasons about (2026-11-07). Persons with a live session
 	// are listed too: "session" is how the jail is passed, not a bypass, but
-	// "session-forever" is standing and belongs in the same view.
+	// "forever" (a device an admin set to stay unlocked) is standing and
+	// belongs in the same view.
 	Exempt []MFAExemptResp `json:"exempt,omitempty"`
 	// InfraInactive are clients tagged infra whose profile is no longer
 	// vpn-only: the tag is kept and NOT honoured; they are jailed.

@@ -7,7 +7,7 @@ export const EXEMPT_LABEL: Record<string, string> = {
   upstream: "upstream — a nested hz; reaches only hz's API",
   exception: "exception — time-limited",
   admin: "VPN admin — exempt while scope is admins-exempt",
-  "session-forever": "a person's MFA session that never expires",
+  forever: "stays unlocked — an admin's per-device grant; not under scope all",
   session: "a person with a live MFA session",
 };
 
@@ -34,7 +34,7 @@ export function MFAExemptList({ exempt, inactive }: { exempt: MFAExemptResp[]; i
           <Box key={e.name} data-exempt-row={e.name} sx={{ mb: 1 }}>
             <Typography variant="body2">
               <strong>{e.name}</strong>{" "}
-              <Chip size="small" label={e.why} color={e.why === "session-forever" ? "warning" : "default"} />{" "}
+              <Chip size="small" label={e.why} color={e.why === "forever" ? "warning" : "default"} />{" "}
               {EXEMPT_LABEL[e.why] ?? e.why}
             </Typography>
             {e.reason && (

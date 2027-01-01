@@ -4,7 +4,7 @@
  * so we can reason about them"). react-dom/server to a string, substring checks.
  *
  * What it defends: every standing bypass is named with its reason and who set
- * it; a "forever" session is called out, not lost among live ones; an infra
+ * it; a "forever" device is called out, not lost among live ones; an infra
  * tag that is not honoured says so; and "none" is said only when there is none.
  */
 import { renderToStaticMarkup } from "react-dom/server";
@@ -25,7 +25,7 @@ const html = renderToStaticMarkup(
     exempt={[
       { name: "devbox", why: "infra", reason: "AI/dev box: services VPN-only", setBy: "ops", setAt: "2026-11-07T15:00:00Z" },
       { name: "nested", why: "upstream" },
-      { name: "tablet", why: "session-forever" },
+      { name: "tablet", why: "forever", reason: "owner tablet, office only", setBy: "carl" },
       { name: "phone", why: "session" },
     ]}
     inactive={["oldbox"]}
@@ -36,7 +36,7 @@ const text = html.replace(/<[^>]+>/g, " ");
 check(html.includes('data-exempt-row="devbox"'), "the infra client is listed");
 check(text.includes("AI/dev box: services VPN-only") && text.includes("set by ops"), "with its reason and who set it");
 check(html.includes('data-exempt-row="nested"'), "an upstream client is listed");
-check(html.includes('data-exempt-row="tablet"') && text.includes("never expires"), "a forever session is listed and called standing");
+check(html.includes('data-exempt-row="tablet"') && text.includes("stays unlocked") && text.includes("owner tablet, office only"), "a forever device is listed, called standing, with its reason");
 check(!html.includes('data-exempt-row="phone"'), "a live session is not listed as a bypass");
 check(text.includes("Live MFA sessions: phone"), "but live sessions are shown apart");
 check(html.includes('data-infra-inactive="oldbox"') && text.includes("not honoured"), "an infra tag that is not honoured says so");

@@ -226,7 +226,7 @@ func (c *hzCollector) Collect(ch chan<- prometheus.Metric) {
 		if len(cfg.PasskeysFor(p.Name)) > 0 {
 			passkey++
 		}
-		if exp, ok := cfg.VPNMFASessions[p.Name]; ok && (exp == 0 || exp > now) {
+		if exp, ok := cfg.VPNMFASessions[p.Name]; (ok && exp > now) || cfg.IsForeverDevice(p.Name) {
 			sessions++
 		}
 	}

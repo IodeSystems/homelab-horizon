@@ -50,6 +50,7 @@ import {
   useDeletePeer,
   useEditPeer,
   usePeerTag,
+  useMFAForever,
   useGetPeerConfig,
   useInvites,
   useMFAGrantSession,
@@ -370,8 +371,11 @@ function EditPeerDialog({
   const [project, setProject] = useState("");
   const [tag, setTag] = useState<"user" | "infra">("user");
   const [tagReason, setTagReason] = useState("");
+  const [forever, setForever] = useState(false);
+  const [foreverReason, setForeverReason] = useState("");
   const editPeer = useEditPeer();
   const peerTag = usePeerTag();
+  const mfaForever = useMFAForever();
   const projectsQuery = useProjects();
   const index = useMemo(
     () => buildProjectIndex(projectsQuery.data ?? []),
@@ -387,6 +391,8 @@ function EditPeerDialog({
     setProject(peer.project);
     setTag(peer.tag === "infra" ? "infra" : "user");
     setTagReason("");
+    setForever(!!peer.forever);
+    setForeverReason("");
     // Extract extra IPs (everything after the first /32 entry)
     const parts = peer.allowedIPs.split(",").map((s) => s.trim());
     const extra = parts.filter((p) => !p.endsWith("/32"));
@@ -395,13 +401,17 @@ function EditPeerDialog({
 
   const wasInfra = peer?.tag === "infra";
   const tagChanged = (tag === "infra") !== wasInfra || (tag === "infra" && tagReason.trim() !== "");
-  // The server refuses both; say so before Save rather than after.
+  const wasForever = !!peer?.forever;
+  const foreverChanged = forever !== wasForever || (forever && foreverReason.trim() !== "");
+  // The server refuses these; say so before Save rather than after.
   const tagProblem =
     tag === "infra" && profile !== "vpn-only"
       ? "An infra client must be vpn-only: a machine with no MFA must not also reach the LAN or the internet."
       : tag === "infra" && !wasInfra && !tagReason.trim()
         ? "A reason is required: an infra client skips MFA for good, so the reason is the record."
-        : "";
+        : forever && !wasForever && !foreverReason.trim()
+          ? "A reason is required: a device that stays unlocked skips MFA for good, so the reason is the record."
+          : "";
 
   const handleSubmit = () => {
     if (!peer) return;
@@ -410,10 +420,17 @@ function EditPeerDialog({
       { publicKey: peer.publicKey, name: newName, extraIPs: extraIPs.trim(), profile, project },
       {
         onSuccess: () => {
-          if (!tagChanged) return onClose();
+          const thenForever = () => {
+            if (!foreverChanged) return onClose();
+            mfaForever.mutate(
+              { name: newName, on: forever, reason: forever ? foreverReason.trim() || undefined : undefined },
+              { onSuccess: () => onClose() },
+            );
+          };
+          if (!tagChanged) return thenForever();
           peerTag.mutate(
             { name: newName, tag, reason: tag === "infra" ? tagReason.trim() || undefined : undefined },
-            { onSuccess: () => onClose() },
+            { onSuccess: thenForever },
           );
         },
       },
@@ -481,6 +498,36 @@ function EditPeerDialog({
             placeholder="e.g. AI/dev box: its services are VPN-only"
           />
         )}
+        {tag === "user" && (
+          <>
+            <TextField
+              select
+              label="MFA for this device"
+              fullWidth
+              margin="normal"
+              value={forever ? "forever" : "verify"}
+              onChange={(e) => setForever(e.target.value === "forever")}
+              helperText={
+                forever
+                  ? "Stays unlocked: no MFA prompt, while MFA scope is admins-exempt (scope all ignores it). Listed under Settings › VPN clients without MFA. Revoking its session ends it."
+                  : "Verifies with MFA, for the session lengths set in Settings."
+              }
+            >
+              <MenuItem value="verify">verify — time-limited sessions</MenuItem>
+              <MenuItem value="forever">forever — stays unlocked</MenuItem>
+            </TextField>
+            {forever && (
+              <TextField
+                label={wasForever ? "Reason (leave blank to keep the recorded one)" : "Reason (required)"}
+                fullWidth
+                margin="normal"
+                value={foreverReason}
+                onChange={(e) => setForeverReason(e.target.value)}
+                placeholder="e.g. my phone: always-on VPN, office gateway"
+              />
+            )}
+          </>
+        )}
         {tagProblem && (
           <Alert severity="warning" sx={{ mt: 1 }}>
             {tagProblem}
@@ -504,15 +551,20 @@ function EditPeerDialog({
             {peerTag.error.message}
           </Alert>
         )}
+        {mfaForever.error && (
+          <Alert severity="error" sx={{ mt: 1 }}>
+            {mfaForever.error.message}
+          </Alert>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
         <Button
           onClick={handleSubmit}
           variant="contained"
-          disabled={!name.trim() || editPeer.isPending || peerTag.isPending || tagProblem !== ""}
+          disabled={!name.trim() || editPeer.isPending || peerTag.isPending || mfaForever.isPending || tagProblem !== ""}
         >
-          {editPeer.isPending || peerTag.isPending ? "Saving..." : "Save"}
+          {editPeer.isPending || peerTag.isPending || mfaForever.isPending ? "Saving..." : "Save"}
         </Button>
       </DialogActions>
     </Dialog>
@@ -1059,8 +1111,18 @@ function VPNPage() {
             </Tooltip>
           ) : peer.isAdmin ? (
             <Chip label="bypass" size="small" color="default" />
+          ) : peer.mfaExempt === "forever" ? (
+            <Tooltip title="Stays unlocked (an admin's per-device grant). Delete to lock it again.">
+              <Chip
+                label="forever"
+                size="small"
+                color="warning"
+                data-mfa-forever={peer.name}
+                onDelete={() => mfaRevokeSession.mutate(peer.name, { onSuccess: () => setSnack(`${peer.name} locked: MFA again`) })}
+              />
+            </Tooltip>
           ) : peer.mfaSessionActive ? (
-            <Tooltip title={peer.mfaSessionExpiry ? `Expires: ${new Date(peer.mfaSessionExpiry).toLocaleString()}` : "Permanent session"}>
+            <Tooltip title={`Expires: ${new Date(peer.mfaSessionExpiry ?? "").toLocaleString()}`}>
               <Chip
                 label="active"
                 size="small"
@@ -1086,7 +1148,7 @@ function VPNPage() {
                   />
                 </Tooltip>
               )}
-              {!peer.mfaSessionActive && (
+              {!peer.mfaSessionActive && peer.mfaExempt !== "forever" && (
                 <Tooltip title="Grant 8h MFA session">
                   <Chip
                     label="Grant"

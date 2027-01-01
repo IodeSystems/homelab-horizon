@@ -330,8 +330,11 @@ func mfaExemptFindings(cfg *config.Config) []apitypes.DoctorFinding {
 			problem = "a time-limited MFA exception: " + e.Reason
 		case config.MFAExemptAdmin:
 			problem = "a VPN admin: no MFA while scope is admins-exempt"
-		case config.MFAExemptSessionForever:
-			problem = "a person's MFA session that never expires — a standing bypass for a human (not honoured under scope all)"
+		case config.MFAExemptForever:
+			problem = "set to stay unlocked (forever): no MFA while scope is admins-exempt — " + e.Reason
+			if e.SetBy != "" {
+				problem += " (set by " + e.SetBy + ")"
+			}
 		}
 		out = append(out, apitypes.DoctorFinding{Check: "vpn-mfa", Subject: e.Name, Status: "info", Problem: problem, Evidence: evidence})
 	}

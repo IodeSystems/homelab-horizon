@@ -73,15 +73,18 @@ func TestMFAExemptionNamesEveryBypass(t *testing.T) {
 		VPNProfiles:   map[string]string{"nested": ProfileUpstream, "box": ProfileVPNOnly},
 		VPNAdmins:     []string{"admin"},
 		VPNMFASessions: map[string]int64{
-			"forever": 0, "live": now + 3600, "lapsed": now - 1,
+			"zero": 0, "live": now + 3600, "lapsed": now - 1,
 		},
 	}
 	c.SetInfraClient("box", InfraClient{Reason: "r"})
+	c.SetForeverDevice("forever", ForeverDevice{Reason: "r"})
 	c.GrantMFAException("exc", MFAException{Expires: now + 3600, Reason: "r"})
 	want := map[string]string{
 		"nested": MFAExemptUpstream, "box": MFAExemptInfra, "exc": MFAExemptException,
-		"admin": MFAExemptAdmin, "forever": MFAExemptSessionForever, "live": MFAExemptSession,
-		"lapsed": "", "nobody": "",
+		"admin": MFAExemptAdmin, "forever": MFAExemptForever, "live": MFAExemptSession,
+		// An expiry-0 session nobody carried over has no record of who
+		// granted it: not honoured.
+		"zero": "", "lapsed": "", "nobody": "",
 	}
 	for name, w := range want {
 		if got := c.MFAExemption(name); got != w {
@@ -108,20 +111,26 @@ func TestInfraClientsRoundTripJSON(t *testing.T) {
 	}
 }
 
-// Scope "all" leaves a person no standing bypass: a forever session stops
-// counting and "forever" cannot be requested. Positive control: the same
-// config under the default scope honours it, so the test sees a change.
-func TestScopeAllDropsForeverSessions(t *testing.T) {
+// Scope "all" leaves a person no standing bypass: a forever device stops
+// counting. Positive control: the same config under the default scope honours
+// it, so the test sees a change. In neither scope can a person pick forever.
+func TestScopeAllDropsForeverDevices(t *testing.T) {
 	c := &Config{
 		VPNMFAEnabled:  true,
-		VPNMFASessions: map[string]int64{"phone": 0, "live": time.Now().Unix() + 3600},
+		VPNMFASessions: map[string]int64{"live": time.Now().Unix() + 3600},
 	}
-	if got := c.MFAExemption("phone"); got != MFAExemptSessionForever {
-		t.Fatalf("control: default scope exemption %q, want %q", got, MFAExemptSessionForever)
+	c.SetForeverDevice("phone", ForeverDevice{Reason: "the owner's phone"})
+	if got := c.MFAExemption("phone"); got != MFAExemptForever {
+		t.Fatalf("control: default scope exemption %q, want %q", got, MFAExemptForever)
 	}
-	if !slices.Contains(c.MFADurations(), "forever") {
-		t.Fatalf("control: default durations %v lack forever", c.MFADurations())
+	if slices.Contains(c.MFADurations(), "forever") {
+		t.Errorf("default scope: durations %v offer forever to a person", c.MFADurations())
 	}
+	c.VPNMFADurations = []string{"forever", "1h"}
+	if got := c.MFADurations(); !slices.Equal(got, []string{"1h"}) {
+		t.Errorf("default scope, operator list: %v, want [1h]", got)
+	}
+	c.VPNMFADurations = nil
 
 	c.VPNMFAScope = MFAScopeAll
 	if !c.IsPeerMFAJailed("phone") {

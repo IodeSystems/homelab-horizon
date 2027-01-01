@@ -151,7 +151,7 @@ func TestJailedPeerIPs(t *testing.T) {
 		t.Fatalf("want both peers jailed, got %v", got)
 	}
 
-	cfg.SetMFASession("alice", 0) // forever
+	cfg.SetForeverDevice("alice", config.ForeverDevice{Reason: "test"})
 	got = cfg.JailedPeerIPs()
 	if len(got) != 1 || got[0] != "10.100.0.9" {
 		t.Errorf("want only mallory's /32, got %v", got)

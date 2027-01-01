@@ -94,9 +94,10 @@ func TestDoctorReportsStandingMFABypasses(t *testing.T) {
 	cfg := &config.Config{
 		VPNMFAEnabled:  true,
 		VPNProfiles:    map[string]string{"box": config.ProfileVPNOnly, "moved": config.ProfileLanAccess},
-		VPNMFASessions: map[string]int64{"phone": time.Now().Unix() + 3600, "tablet": 0},
+		VPNMFASessions: map[string]int64{"phone": time.Now().Unix() + 3600},
 		WGPeers:        []config.WGPeer{{Name: "box"}, {Name: "moved"}, {Name: "phone"}, {Name: "tablet"}, {Name: "laptop"}},
 	}
+	cfg.SetForeverDevice("tablet", config.ForeverDevice{Reason: "the owner's tablet"})
 	cfg.SetInfraClient("box", config.InfraClient{Reason: "service box"})
 	cfg.SetInfraClient("moved", config.InfraClient{Reason: "r"})
 	fs := mfaExemptFindings(cfg)

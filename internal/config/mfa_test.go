@@ -35,13 +35,11 @@ func TestIsPeerMFAJailed_ActiveSession(t *testing.T) {
 	}
 }
 
-func TestIsPeerMFAJailed_ForeverSession(t *testing.T) {
-	cfg := &Config{
-		VPNMFAEnabled:  true,
-		VPNMFASessions: map[string]int64{"alice": 0},
-	}
+func TestIsPeerMFAJailed_ForeverDevice(t *testing.T) {
+	cfg := &Config{VPNMFAEnabled: true}
+	cfg.SetForeverDevice("alice", ForeverDevice{Reason: "r"})
 	if cfg.IsPeerMFAJailed("alice") {
-		t.Error("peer with forever session should not be jailed")
+		t.Error("a forever device should not be jailed")
 	}
 }
 
